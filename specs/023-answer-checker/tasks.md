@@ -3,7 +3,7 @@
 Plan for **stage 023a only** (requirements R1–R4, design §§3.1–3.15 parts marked 023a). Stages 023b
 (révision record, labels) and 023c (chat candidates) get their own plan after 023a ships
 (design §10). Branch: `feature/023-answer-checker` (already contains spec 021's code and the shared
-workflow). Status: **planned — awaiting the owner's review**.
+workflow). Status: **023a in progress — plan approved by the owner**.
 
 Rules for every phase:
 - Backend `cd backend && uv run pytest -q`, frontend `npm run typecheck && npm run lint && npm test`
@@ -13,16 +13,16 @@ Rules for every phase:
   all four `messages/*.json`.
 - Nothing logs an answer, a key or material text.
 
-## Phase 0 — Groundwork without behaviour change
+## Phase 0 — Groundwork without behaviour change (complete)
 
 **Goal:** shared readers and an exact parse mode exist; nothing visible changes.
 **Verify:** full suites green; `git diff` shows no pin, golden or declaration change.
 
-- [ ] 0.1 Move `NUMBER`, `_decimal_comma`, `_thousands_comma`, `_german_number`, `INTERVAL`,
+- [x] 0.1 Move `NUMBER`, `_decimal_comma`, `_thousands_comma`, `_german_number`, `INTERVAL`,
   `COORDS` and their patterns from `services/tools/figures.py` to `app/domain/notation.py`;
   `figures.py`, `plots.py` import them. Tests: existing rule tests and `test_notation_cases.py`
   unchanged and green.
-- [ ] 0.2 `domain/expression.py`: `parse(…, exact=False)`; exact mode keeps number lexemes in `num`
+- [x] 0.2 `domain/expression.py`: `parse(…, exact=False)`; exact mode keeps number lexemes in `num`
   nodes, accepts `:`/`÷` as division, `√(…)` and `π`. Default mode byte-identical. Tests:
   `test_expression_exact.py` (lexemes kept, `1,5x` in comma languages, `√`, `π`, `:`); existing
   `expression_cases.json` tests unchanged.
@@ -197,3 +197,8 @@ and a variant in the card, and sees verdicts with their source.
 ## Deviations
 
 Recorded here during implementation and reported to the owner at the end.
+
+- Phase 0, design §3.1: `plots.py` does not import `INTERVAL` or `COORDS`. Its existing
+  answer-leak guard uses broader, distinct patterns (including mixed symbolic and numerical
+  coordinates); substituting the figure patterns would change that guard. The shared readers
+  moved from `figures.py` without changing either tool's behaviour.

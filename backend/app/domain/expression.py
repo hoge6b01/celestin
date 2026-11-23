@@ -30,6 +30,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from app.domain.language import DEFAULT_COURSE_LANGUAGE, CourseLanguage, by_language
+
 FUNCTIONS: dict[str, Callable[[float], float]] = {
     "sqrt": math.sqrt,
     "cbrt": math.cbrt,  # Python 3.11+; the backend requires 3.12
@@ -49,11 +51,13 @@ MAX_DEPTH = 24
 _ALIASES = {"−": "-", "·": "*", "×": "*", "⋅": "*"}
 _OPERATORS = "+-*/^()"
 _DIGITS = "0123456789"
+_DECIMAL_COMMA = by_language(fr=True, en=False, nl=True, de=True)
 _LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"  # ASCII only, like /[A-Za-z]/
 _SPACES = " \t\n\r\u00a0\u202f"  # explicit: str.isspace() and JS \s differ
 _NAN = float("nan")
 
 # ("num", v) | ("num", v, "e" | "pi" | "π") | ("var",) | ("neg", a)
+# In exact mode v is the original lexeme, not a floating-point value.
 # | ("bin", op, a, b) | ("call", name, a)
 Node = tuple[Any, ...]
 
@@ -78,18 +82,20 @@ def _digit(source: str, i: int) -> bool:
     return i < len(source) and source[i] in _DIGITS
 
 
-def _tokens(source: str) -> list[_Token]:
+def _tokens(source: str, *, exact: bool = False, language: CourseLanguage = DEFAULT_COURSE_LANGUAGE) -> list[_Token]:
     out: list[_Token] = []
     i = 0
     while i < len(source):
         c = _ALIASES.get(source[i], source[i])
+        if exact and c in ":÷":
+            c = "/"
         if c in _SPACES:
             i += 1
         elif c in _DIGITS:
             j = i
             while _digit(source, j):
                 j += 1
-            if source[j : j + 1] == ".":
+            if source[j : j + 1] == "." or (exact and _DECIMAL_COMMA[language] and source[j : j + 1] == ","):
                 if not _digit(source, j + 1):
                     raise ExprError("syntax", f"nombre incomplet « {source[i : j + 1]} »")
                 j += 1
@@ -102,6 +108,9 @@ def _tokens(source: str) -> list[_Token]:
                 raise ExprError("scientific", "pas de notation scientifique : écris 0.001 ou 10^-3")
             out.append(_Token("num", source[i:j], i))
             i = j
+        elif exact and c == "√":
+            out.append(_Token("name", "sqrt", i))
+            i += 1
         elif c == "π":
             out.append(_Token("name", c, i))
             i += 1
@@ -131,8 +140,9 @@ def _tokens(source: str) -> list[_Token]:
 
 
 class _Parser:
-    def __init__(self, source: str, variables: frozenset[str]) -> None:
-        self.tokens = _tokens(source)  # tokenizer refusals (latex, comma, …) win over parse ones
+    def __init__(self, source: str, variables: frozenset[str], *, exact: bool, language: CourseLanguage) -> None:
+        self.tokens = _tokens(source, exact=exact, language=language)  # tokenizer refusals win over parse ones
+        self.exact = exact
         self.i = 0
         self.variables = variables
         self.seen: str | None = None
@@ -220,7 +230,7 @@ class _Parser:
         t = self.peek()
         if t.kind == "num":
             self.i += 1
-            return ("num", float(t.text))
+            return ("num", t.text if self.exact else float(t.text))
         if self.is_op("("):
             self.i += 1
             self.enter()
@@ -241,7 +251,7 @@ class _Parser:
             self.close()
             return ("call", t.text, inner)
         if t.text in CONSTANTS:
-            return ("num", CONSTANTS[t.text], t.text)  # tagged: `functions` reports e as exp
+            return ("num", t.text if self.exact else CONSTANTS[t.text], t.text)  # tagged: e reports exp
         if t.text in self.variables:
             if self.seen is not None and self.seen != t.text:
                 raise ExprError("variables", f"une seule variable, pas {self.seen} et {t.text}")
@@ -251,9 +261,15 @@ class _Parser:
         raise ExprError("unknown_name", f"« {t.text} » inconnu ; permis : {allowed}, pi, e, " + ", ".join(FUNCTIONS))
 
 
-def parse(source: str, variables: frozenset[str] = CURVE_VARIABLES) -> Node:
-    """The expression's tree, or ExprError(code, reason)."""
-    return _Parser(source, variables).parse()
+def parse(
+    source: str,
+    variables: frozenset[str] = CURVE_VARIABLES,
+    *,
+    exact: bool = False,
+    language: CourseLanguage = DEFAULT_COURSE_LANGUAGE,
+) -> Node:
+    """The expression's tree, or ExprError(code, reason). Exact trees retain number lexemes."""
+    return _Parser(source, variables, exact=exact, language=language).parse()
 
 
 def _finite(v: float) -> float:
