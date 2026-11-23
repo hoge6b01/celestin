@@ -27,24 +27,24 @@ Rules for every phase:
   `test_expression_exact.py` (lexemes kept, `1,5x` in comma languages, `√`, `π`, `:`); existing
   `expression_cases.json` tests unchanged.
 
-## Phase 1 — Exact values and the checker for non-algebraic kinds
+## Phase 1 — Exact values and the checker for non-algebraic kinds (complete)
 
 **Goal:** `check()` settles `number`, `set`, `interval`, `point`, `word`, `choice`, `mapping` in four
 languages. **Verify:** `uv run pytest tests/unit/test_answer_cases.py -q`; the case table reads as
 a list of examples a teacher would agree with.
 
-- [ ] 1.1 `domain/answers/kinds.py`: dataclasses of design 3.2, `RECORDABLE`. Test: construction and
+- [x] 1.1 `domain/answers/kinds.py`: dataclasses of design 3.2, `RECORDABLE`. Test: construction and
   normalisation (`Surd` with b = 0 → `Fraction`).
-- [ ] 1.2 `domain/answers/exact.py`: `Surd` (a + b√c, square-free c) and `PiLinear` arithmetic needed
+- [x] 1.2 `domain/answers/exact.py`: `Surd` (a + b√c, square-free c) and `PiLinear` arithmetic needed
   by readers and comparison (+, −, × rational, exact equality, ordering of surds by squaring with
   signs). Tests: `test_exact_numbers.py`.
-- [ ] 1.3 `domain/answers/units.py`: `UNITS` (design 3.4), exact conversion. Tests: `test_units.py`
+- [x] 1.3 `domain/answers/units.py`: `UNITS` (design 3.4), exact conversion. Tests: `test_units.py`
   (`90 km/h` = `25 m/s`, `125 ct` = `1,25 €`, `°C` only to itself, unknown units).
-- [ ] 1.4 `domain/answers/readers.py`: readers of design 3.3 except expression; `APPROX_WORDS`,
+- [x] 1.4 `domain/answers/readers.py`: readers of design 3.3 except expression; `APPROX_WORDS`,
   `SET_SEPARATOR`, `JOINERS`, `NO_SOLUTION`, `TRUE_FALSE` per language; space grouping only for
   three-digit groups. Tests: `test_answer_readers.py` (each form of the table per language,
   `2 1/4` mixed not 21/4, `0,1̄` = 1/9, `x₁ = −1,5, x₂ = 0,5`, garbage → `None`).
-- [ ] 1.5 `domain/answers/check.py` for the seven kinds: rules (D11, incl. negative `round`, vague
+- [x] 1.5 `domain/answers/check.py` for the seven kinds: rules (D11, incl. negative `round`, vague
   rounding → `undecided`), forms (D13 number forms), `remainder`, `unit_differs`. Tests:
   `tests/fixtures/answer_cases.json` + `test_answer_cases.py` (per kind × language; expected values
   computed by hand), fuzz test (never raises).
@@ -197,6 +197,24 @@ and a variant in the card, and sees verdicts with their source.
 ## Deviations
 
 Recorded here during implementation and reported to the owner at the end.
+
+- Phase 1, owner-approved design addition: exact expressions accept an unparenthesized `√` on
+  the next atom only; in German exact expressions a dot followed by exactly three digits is
+  unreadable, while the number reader recognizes German grouping via public `THOUSANDS_DOT`.
+  The plot parser's default behaviour is unchanged.
+- Phase 1, design §3.2: `Exact` includes an explicit `Undefined` value to represent a material
+  solution stated as “not defined” (design §3.3); it is never treated as a numeric value.
+- Phase 1, design §3.2: `ExpressionKey.function` is temporarily typed as `object`; its
+  `GuardedRational` type and expression checking are introduced in phase 2.
+- Phase 1, design §3.3: answer readers use `THOUSANDS_DOT` and exact lexemes rather than
+  `NUMBER` (which returns a float), and parse complete point/interval answers separately from
+  `COORDS`/`INTERVAL` (which are permissive label-leak detection patterns). This avoids losing
+  precision or treating a partial label match as a complete learner answer.
+- Phase 1, design §3.6: the 50 ms check budget is cooperative: arithmetic and comparisons
+  periodically check the deadline and return `undecided` on exhaustion; a single non-interruptible
+  operation cannot be preempted, so 50 ms is not a hard wall-clock guarantee.
+- Phase 1 adds defensive limits for non-algebraic input: 1,000 characters, a radicand of at most
+  10¹², and integer powers of magnitude at most 100; exceeding these gives `undecided`.
 
 - Phase 0, design §3.1: `plots.py` does not import `INTERVAL` or `COORDS`. Its existing
   answer-leak guard uses broader, distinct patterns (including mixed symbolic and numerical

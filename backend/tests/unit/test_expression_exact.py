@@ -28,3 +28,21 @@ def test_plot_mode_still_rejects_new_syntax(source):
 def test_english_decimal_comma_is_not_accepted():
     with pytest.raises(ExprError):
         parse("1,5x", exact=True, language="en")
+
+
+def test_unparenthesized_root_binds_only_to_the_next_atom():
+    root = ("call", "sqrt", ("num", "2"))
+    assert parse("√2", exact=True) == root
+    assert parse("3√5", exact=True) == ("bin", "*", ("num", "3"), ("call", "sqrt", ("num", "5")))
+    assert parse("√2x", exact=True) == ("bin", "*", root, ("var",))
+    assert parse("√x", exact=True) == ("call", "sqrt", ("var",))
+    assert parse("√(2x)", exact=True) == ("call", "sqrt", ("bin", "*", ("num", "2"), ("var",)))
+
+
+def test_german_ambiguous_thousands_point_is_unreadable_only_in_exact_mode():
+    with pytest.raises(ExprError, match="ambigu") as error:
+        parse("12.500x", exact=True, language="de")
+    assert error.value.code == "unreadable"
+    assert parse("12.500x", language="de")[2] == ("num", 12.5)
+    assert parse("12.500x", exact=True, language="en")[2] == ("num", "12.500")
+    assert parse("1.2345", exact=True, language="de") == ("num", "1.2345")

@@ -32,7 +32,7 @@ _COORDS_DE = re.compile(f"(?:{_COORDS_NL.pattern})|(?:{_COORDS_BAR.pattern})")
 _INTERVAL_DE = _INTERVAL_NL
 INTERVAL = by_language(fr=_INTERVAL, en=_INTERVAL_EN, nl=_INTERVAL_NL, de=_INTERVAL_DE)
 COORDS = by_language(fr=_COORDS, en=_COORDS_EN, nl=_COORDS_NL, de=_COORDS_DE)
-_THOUSANDS_DOT = re.compile(r"[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?")
+THOUSANDS_DOT = re.compile(r"[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?")
 
 
 def _decimal_comma(text: str) -> float:
@@ -47,7 +47,7 @@ def _thousands_comma(text: str) -> float:
 def _german_number(text: str) -> float:
     """`12.500` and `1.500,5` group thousands with a dot (spec 021 §4.6); anything else has a decimal comma
     (`1,5`) or, written the English way, a decimal point (`0.125`)."""
-    if _THOUSANDS_DOT.fullmatch(text):
+    if THOUSANDS_DOT.fullmatch(text):
         text = text.replace(".", "")
     return float(text.replace(",", "."))
 

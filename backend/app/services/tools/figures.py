@@ -45,7 +45,7 @@ from app.domain.figure import (
     SetDiagram,
 )
 from app.domain.language import DEFAULT_COURSE_LANGUAGE, CourseLanguage, by_language
-from app.domain.notation import COORDS, INTERVAL, NUMBER, _THOUSANDS_DOT
+from app.domain.notation import COORDS, INTERVAL, NUMBER, THOUSANDS_DOT
 from app.services.tools.charts import Refusal
 from app.services.tools.context import TurnContext
 from app.services.tools.text import JS_SPACE, MATH
@@ -95,7 +95,7 @@ _LENGTH_EN = re.compile(rf"^(?:[^=]*=)?{_NUMBER_EN}(mm|cm|dm|m|km)?$")
 # Dutch writes measures with a decimal comma, as French does.
 _DEGREES_NL, _LENGTH_NL = _DEGREES, _LENGTH
 # German: a decimal comma, and a dot that groups thousands (« 1.500 m » is 1500 m).
-_NUMBER_DE = rf"({_THOUSANDS_DOT.pattern}|\d+(?:[.,]\d+)?)"
+_NUMBER_DE = rf"({THOUSANDS_DOT.pattern}|\d+(?:[.,]\d+)?)"
 _DEGREES_DE = re.compile(rf"^(?:[^=]*=)?{_NUMBER_DE}°$")
 _LENGTH_DE = re.compile(rf"^(?:[^=]*=)?{_NUMBER_DE}(mm|cm|dm|m|km)?$")
 DEGREES = by_language(fr=_DEGREES, en=_DEGREES_EN, nl=_DEGREES_NL, de=_DEGREES_DE)

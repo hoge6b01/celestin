@@ -52,6 +52,7 @@ _ALIASES = {"−": "-", "·": "*", "×": "*", "⋅": "*"}
 _OPERATORS = "+-*/^()"
 _DIGITS = "0123456789"
 _DECIMAL_COMMA = by_language(fr=True, en=False, nl=True, de=True)
+_REJECT_THREE_DOT_DIGITS = by_language(fr=False, en=False, nl=False, de=True)
 _LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"  # ASCII only, like /[A-Za-z]/
 _SPACES = " \t\n\r\u00a0\u202f"  # explicit: str.isspace() and JS \s differ
 _NAN = float("nan")
@@ -98,6 +99,9 @@ def _tokens(source: str, *, exact: bool = False, language: CourseLanguage = DEFA
             if source[j : j + 1] == "." or (exact and _DECIMAL_COMMA[language] and source[j : j + 1] == ","):
                 if not _digit(source, j + 1):
                     raise ExprError("syntax", f"nombre incomplet « {source[i : j + 1]} »")
+                if (exact and _REJECT_THREE_DOT_DIGITS[language] and source[j] == "."
+                        and all(_digit(source, j + k) for k in (1, 2, 3)) and not _digit(source, j + 4)):
+                    raise ExprError("unreadable", "point ambigu : séparateur décimal ou de milliers")
                 j += 1
                 while _digit(source, j):
                     j += 1
@@ -109,7 +113,7 @@ def _tokens(source: str, *, exact: bool = False, language: CourseLanguage = DEFA
             out.append(_Token("num", source[i:j], i))
             i = j
         elif exact and c == "√":
-            out.append(_Token("name", "sqrt", i))
+            out.append(_Token("root", c, i))
             i += 1
         elif c == "π":
             out.append(_Token("name", c, i))
@@ -196,7 +200,7 @@ class _Parser:
                 self.i += 1
                 node = ("bin", t.text, node, self.unary())
                 after_division = t.text == "/"
-            elif t.kind == "name" or self.is_op("("):
+            elif t.kind in ("name", "root") or self.is_op("("):
                 if after_division:
                     raise ExprError(
                         "ambiguous",
@@ -228,6 +232,12 @@ class _Parser:
 
     def atom(self) -> Node:
         t = self.peek()
+        if t.kind == "root":
+            self.i += 1
+            self.enter()
+            inner = self.atom()
+            self.depth -= 1
+            return ("call", "sqrt", inner)
         if t.kind == "num":
             self.i += 1
             return ("num", t.text if self.exact else float(t.text))
