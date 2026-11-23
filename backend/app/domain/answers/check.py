@@ -10,9 +10,9 @@ from fractions import Fraction
 from app.domain.answers.budget import BudgetExceeded, check_budget, deadline
 from app.domain.answers.exact import add, compare, scale
 from app.domain.answers.kinds import (
-    Basis, Bound, Checked, ChoiceKey, Exact, Interval, IntervalKey, MappingKey, NumberKey, PointKey, Rule, SetKey, Undefined, Unit, WordKey,
+    Basis, Bound, Checked, ChoiceKey, Exact, ExpressionKey, Interval, IntervalKey, MappingKey, NumberKey, PointKey, Rule, SetKey, Undefined, Unit, WordKey,
 )
-from app.domain.answers.readers import read_choice, read_interval_details, read_mapping, read_number, read_point_details, read_set_details, read_word
+from app.domain.answers.readers import UnsupportedExact, read_choice, read_interval_details, read_mapping, read_number, read_point_details, read_set_details, read_word
 from app.domain.answers.units import convert
 from app.domain.language import CourseLanguage, by_language
 
@@ -52,7 +52,22 @@ def _equal(a: Exact, b: Exact, rule: Rule, decimals: int | None = None) -> str:
     if rule.mode not in ("round", "approx") or rule.round is None:
         return "undecided"
     if not isinstance(a, Fraction) or not isinstance(b, Fraction):
-        return "undecided"  # certified irrational rounding is phase 2
+        from app.domain.answers.algebra import round_exact
+        rounded_answer, rounded_key = round_exact(a, rule.round), round_exact(b, rule.round)
+        if rounded_answer is None or rounded_key is None:
+            return "undecided"
+        if rounded_answer == rounded_key:
+            return "precision" if decimals is not None and decimals < max(0, rule.round) else "correct"
+        if decimals is not None and decimals < max(0, rule.round):
+            coarse = round_exact(b, decimals)
+            if coarse is None:
+                return "undecided"
+            equivalent = compare(a, coarse)
+            if equivalent is None:
+                return "undecided"
+            if equivalent == 0:
+                return "precision"
+        return "incorrect"
     digits = rule.round
     if _round(a, digits) == b:
         return "precision" if decimals is not None and decimals < max(0, digits) else "correct"
@@ -99,11 +114,7 @@ def _number(key: NumberKey, answer: str, language: CourseLanguage, basis: Basis)
         return result("unreadable")
     actual, expected = read.quantity, key.quantity
     if (actual.unit is None) != (expected.unit is None):
-        unit = actual.unit or expected.unit
-        if unit is None or unit.dimension != "ratio":
-            return result("unit_differs")
-        neutral = Unit("ratio", Fraction(1), "")
-        value = convert(actual.value, actual.unit or neutral, expected.unit or neutral)
+        return result("unit_differs")
     elif actual.unit is not None and expected.unit is not None:
         value = convert(actual.value, actual.unit, expected.unit)
     else:
@@ -115,7 +126,7 @@ def _number(key: NumberKey, answer: str, language: CourseLanguage, basis: Basis)
         return result(verdict)
     if key.remainder != read.remainder:
         return result("incorrect")
-    if key.form and not _form_ok(key.form, actual.written, actual.unit, expected.unit):
+    if key.form and not _form_ok(key.form, read.form_text or actual.written, actual.unit, expected.unit):
         return result("form_differs")
     return result("correct")
 
@@ -224,6 +235,21 @@ def _check(key: object, answer: str, language: CourseLanguage, basis: Basis) -> 
     if len(answer) > 1000:
         return Checked("undecided", kind, basis, reason="limit")
     try:
+        if isinstance(key, ExpressionKey):
+            from app.domain.answers.algebra import GuardedRational, NotAlgebraic, NotReadable, domains_equal, parse_rational, values_equal
+            if not isinstance(key.function, GuardedRational):
+                return Checked("undecided", "expression", basis, reason="expression_class")
+            try:
+                parsed = parse_rational(answer, language, key.variable)
+                if not domains_equal(key.function, parsed):
+                    return Checked("undecided", "expression", basis, reason="domain")
+                if not values_equal(key.function, parsed):
+                    return Checked("incorrect", "expression", basis)
+                return Checked("form_unchecked" if key.form else "correct", "expression", basis)
+            except NotReadable:
+                return Checked("unreadable", "expression", basis)
+            except NotAlgebraic:
+                return Checked("undecided", "expression", basis, reason="expression_class")
         if isinstance(key, NumberKey):
             return _number(key, answer, language, basis)
         if isinstance(key, ChoiceKey):
@@ -232,8 +258,8 @@ def _check(key: object, answer: str, language: CourseLanguage, basis: Basis) -> 
         if isinstance(key, WordKey):
             if not isinstance(answer, str) or not answer.strip():
                 return Checked("unreadable", "word", basis)
-            found = read_word(answer, key.accents)
-            return Checked("correct" if found in {read_word(w, key.accents) for w in key.words} else "incorrect", "word", basis)
+            found = read_word(answer, key.accents, language)
+            return Checked("correct" if found in {read_word(w, key.accents, language) for w in key.words} else "incorrect", "word", basis)
         if isinstance(key, MappingKey):
             pairs = read_mapping(answer)
             expected = frozenset((a.casefold(), b.casefold()) for a, b in key.pairs)
@@ -292,5 +318,7 @@ def check(key: object, answer: str, language: CourseLanguage, basis: Basis = "ma
         return result
     except BudgetExceeded:
         return Checked("undecided", kind, basis, reason="limit")
+    except UnsupportedExact:
+        return Checked("undecided", kind, basis, reason="expression_class")
     finally:
         deadline.reset(token)

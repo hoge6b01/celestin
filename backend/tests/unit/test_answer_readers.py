@@ -57,8 +57,19 @@ def test_localised_special_answers(language, no_solution, undefined, truth):
 
 
 def test_english_thousands_commas_are_not_member_separators():
-    assert read_set("{1,000, 2,000}", "en") == (F(1000), F(2000))
+    assert read_set("{1,000, 2,000}", "en") is None
     assert read_point("(1,000, 2,000)", "en") == (F(1000), F(2000))
     assert read_intervals("[1,000, 2,000]", "en") == (
         Interval(Bound(F(1000), True), Bound(F(2000), True)),
     )
+
+
+@pytest.mark.parametrize("language", ["fr", "en", "nl", "de"])
+@pytest.mark.parametrize("text,low_closed,high_closed", [
+    ("1<x<2", False, False), ("1≤x<2", True, False),
+    ("1<x≤2", False, True), ("1≤x≤2", True, True),
+    ("2>x>1", False, False), ("2>x≥1", True, False),
+    ("2≥x>1", False, True), ("2≥x≥1", True, True),
+])
+def test_double_inequalities_in_each_language(language, text, low_closed, high_closed):
+    assert read_intervals(text, language) == (Interval(Bound(F(1), low_closed), Bound(F(2), high_closed)),)

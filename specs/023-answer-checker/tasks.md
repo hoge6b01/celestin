@@ -49,25 +49,25 @@ a list of examples a teacher would agree with.
   `tests/fixtures/answer_cases.json` + `test_answer_cases.py` (per kind × language; expected values
   computed by hand), fuzz test (never raises).
 
-## Phase 2 — Algebra: expressions and computed tasks
+## Phase 2 — Algebra: expressions and computed tasks (complete)
 
 **Goal:** proven expression equivalence and complete, certified solutions for variants and key
 tasks. **Verify:** `uv run pytest tests/unit/test_algebra.py tests/unit/test_variants.py -q`.
 
-- [ ] 2.1 `domain/answers/algebra.py`: `Polynomial` over `Fraction`, `GuardedRational` from the
+- [x] 2.1 `domain/answers/algebra.py`: `Polynomial` over `Fraction`, `GuardedRational` from the
   exact AST (guards of every division and negative power kept), limits of design 3.6 →
   `undecided`. Tests: `x/x` vs `1` keeps the guard; identically zero divisor; caps.
-- [ ] 2.2 Square-free part, exact gcd, Sturm sequences, root counting and isolation; rational root
+- [x] 2.2 Square-free part, exact gcd, Sturm sequences, root counting and isolation; rational root
   theorem; quadratic factors as surds; multiplicities kept. Tests: degrees 1–4, repeated roots,
   close roots (`(x−1)(x−1.0001)`), no real root, count before/after isolation.
-- [ ] 2.3 Domain equality (exclusion sets proven equal) and stated-domain annotations
+- [x] 2.3 Domain equality (exclusion sets proven equal) and stated-domain annotations
   (`DOMAIN_WORDS`, `D = ℝ \ {…}`) that only intersect. Tests: `(x²−1)/(x−1)` vs `x+1` → undecided,
   vs `x+1 für x ≠ 1` → correct; `x` vs `x(x²+1)/(x²+1)` → correct.
-- [ ] 2.4 Certified rounding of isolated roots and π forms (bounds of design 3.6), exact tie at the
+- [x] 2.4 Certified rounding of isolated roots and π forms (bounds of design 3.6), exact tie at the
   boundary. Tests: ties, near-ties, `πr²` rounding, limit exhaustion → undecided.
-- [ ] 2.5 `check()` for `expression` (domain then value, `form_unchecked`) and certified rounding for
+- [x] 2.5 `check()` for `expression` (domain then value, `form_unchecked`) and certified rounding for
   irrational number keys/answers; extend `answer_cases.json`.
-- [ ] 2.6 `domain/answers/variants.py`: `Evaluate`, `Solve`, `task_key`, `task_statement` per language
+- [x] 2.6 `domain/answers/variants.py`: `Evaluate`, `Solve`, `task_key`, `task_statement` per language
   (design 3.7), every `NotCheckable` reason. Tests: `test_variants.py` (polynomial, denominator with
   excluded root, `x^n = c` exact/approximate, inequalities with exact sign tests, statements per
   language).
@@ -198,6 +198,13 @@ and a variant in the card, and sees verdicts with their source.
 
 Recorded here during implementation and reported to the owner at the end.
 
+- Phase 2, owner-approved design addition: word answers and keys ignore one leading article in
+  the course language and trailing sentence punctuation before comparison.
+- Phase 2, owner-approved corrections: `%` must be present on both sides; required forms use
+  the normalised answer; unsupported exact values are `undecided`; root products and surd
+  quotients are exact; compound inequalities are read; an English set comma directly before
+  three digits is ambiguous. The exact parser also reads superscript integer powers.
+
 - Phase 1, owner-approved design addition: exact expressions accept an unparenthesized `√` on
   the next atom only; in German exact expressions a dot followed by exactly three digits is
   unreadable, while the number reader recognizes German grouping via public `THOUSANDS_DOT`.
@@ -205,7 +212,7 @@ Recorded here during implementation and reported to the owner at the end.
 - Phase 1, design §3.2: `Exact` includes an explicit `Undefined` value to represent a material
   solution stated as “not defined” (design §3.3); it is never treated as a numeric value.
 - Phase 1, design §3.2: `ExpressionKey.function` is temporarily typed as `object`; its
-  `GuardedRational` type and expression checking are introduced in phase 2.
+  `GuardedRational` type and expression checking are introduced in phase 2 (resolved).
 - Phase 1, design §3.3: answer readers use `THOUSANDS_DOT` and exact lexemes rather than
   `NUMBER` (which returns a float), and parse complete point/interval answers separately from
   `COORDS`/`INTERVAL` (which are permissive label-leak detection patterns). This avoids losing

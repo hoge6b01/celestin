@@ -115,6 +115,19 @@ def _tokens(source: str, *, exact: bool = False, language: CourseLanguage = DEFA
         elif exact and c == "√":
             out.append(_Token("root", c, i))
             i += 1
+        elif exact and c in "⁰¹²³⁴⁵⁶⁷⁸⁹⁻":
+            j = i
+            while j < len(source) and source[j] in "⁰¹²³⁴⁵⁶⁷⁸⁹⁻":
+                j += 1
+            exponent = source[i:j].translate(str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-"))
+            out.append(_Token("op", "^", i))
+            if exponent.startswith("-"):
+                out.append(_Token("op", "-", i))
+                exponent = exponent[1:]
+            if not exponent or not exponent.isdigit():
+                raise ExprError("syntax", "exposant incomplet")
+            out.append(_Token("num", exponent, i))
+            i = j
         elif c == "π":
             out.append(_Token("name", c, i))
             i += 1

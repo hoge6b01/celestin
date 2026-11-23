@@ -69,6 +69,21 @@ def multiply(x: Exact, y: Exact) -> Exact | None:
         return scale(x, y)
     if isinstance(x, Surd) and isinstance(y, Surd) and x.c == y.c:
         return surd(x.a * y.a + x.b * y.b * x.c, x.a * y.b + x.b * y.a, x.c)
+    if isinstance(x, Surd) and isinstance(y, Surd) and not x.a and not y.a:
+        return surd(Fraction(0), x.b * y.b, x.c * y.c)
+    return None
+
+
+def divide(x: Exact, y: Exact) -> Exact | None:
+    if isinstance(y, Fraction):
+        return scale(x, 1 / y) if y else None
+    if isinstance(y, Surd):
+        denominator = y.a * y.a - y.b * y.b * y.c
+        if not denominator:
+            return None
+        conjugate = surd(y.a, -y.b, y.c)
+        numerator = multiply(x, conjugate)
+        return None if numerator is None else scale(numerator, 1 / denominator)
     return None
 
 

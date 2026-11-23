@@ -5,7 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from fractions import Fraction
 from math import isqrt
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from app.domain.answers.algebra import GuardedRational
 
 Kind = Literal["choice", "number", "expression", "interval", "set", "point", "word", "mapping"]
 Basis = Literal["material", "computed", "both"]
@@ -121,7 +124,7 @@ class NumberKey:
 
 @dataclass(frozen=True)
 class ExpressionKey:
-    function: object
+    function: GuardedRational
     variable: str
     form: Form | None = None
 

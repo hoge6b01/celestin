@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from app.domain.answers.check import check
-from app.domain.answers.kinds import Bound, ChoiceKey, Interval, IntervalKey, MappingKey, NumberKey, PointKey, Quantity, Rule, SetKey, WordKey
+from app.domain.answers.kinds import UNDEFINED, Bound, ChoiceKey, ExpressionKey, Interval, IntervalKey, MappingKey, NumberKey, PiLinear, PointKey, Quantity, Rule, SetKey, Surd, WordKey
+from app.domain.answers.algebra import parse_rational
 from app.domain.answers.units import read_unit
 
 CASES = json.loads((Path(__file__).parents[1] / "fixtures" / "answer_cases.json").read_text())
@@ -20,15 +21,49 @@ KEYS = {
     "choice": ChoiceKey("B", ("A", "B")),
     "mapping": MappingKey(frozenset({("a", "2"), ("b", "1")})),
 }
+SPECIAL_KEYS = {
+    "percent": NumberKey(Quantity(F(25, 2), 1, read_unit("%"), "12,5 %")),
+    "fraction": NumberKey(Quantity(F(3, 4), 0, None, "3/4"), form="fraction"),
+    "root6": NumberKey(Quantity(Surd(F(0), F(1), 6), 0, None, "√6")),
+    "root_half": NumberKey(Quantity(Surd(F(0), F(1, 2), 2), 0, None, "√2/2")),
+    "root_conjugate": NumberKey(Quantity(Surd(F(-1), F(1), 2), 0, None, "√2-1")),
+    "mixed": NumberKey(Quantity(F(9, 4), 0, None, "2 1/4")),
+    "repeating": NumberKey(Quantity(F(1, 9), 1, None, "0,1̄")),
+    "scientific": NumberKey(Quantity(F(11500), 0, None, "11500")),
+    "remainder": NumberKey(Quantity(F(4), 0, None, "4"), remainder=F(7)),
+    "unit": NumberKey(Quantity(F(90), 0, read_unit("km/h"), "90 km/h")),
+    "plusminus": SetKey((F(-3), F(3))),
+    "empty": SetKey(()),
+    "reals": SetKey("reals"),
+    "negative_point": PointKey((F(2), F(-3, 2))),
+    "infinite": IntervalKey((Interval(Bound(None, False), Bound(F(3), False)), Interval(Bound(F(4), False), Bound(None, False)))),
+    "truth": ChoiceKey("true", ("true", "false")),
+    "expression": ExpressionKey(parse_rational("(x²-1)/(x-1)", "de"), "x"),
+    "rounded_root": NumberKey(Quantity(Surd(F(0), F(1), 2), 2, None, "√2"), Rule("round", round=2)),
+    "integer": NumberKey(Quantity(F(374), 0, None, "374")),
+    "grouped": NumberKey(Quantity(F(12500), 0, None, "12500")),
+    "negative": NumberKey(Quantity(F(-2), 0, None, "-2")),
+    "tworoot": NumberKey(Quantity(Surd(F(0), F(2), 2), 0, None, "2√2")),
+    "root_unit": NumberKey(Quantity(Surd(F(3), F(1), 2), 0, read_unit("cm"), "(3 + √2) cm")),
+    "two_pi": NumberKey(Quantity(PiLinear(F(0), F(2)), 0, None, "2π")),
+    "plus_pi": NumberKey(Quantity(PiLinear(F(3), F(2)), 0, None, "3 + 2π")),
+    "undefined": NumberKey(Quantity(UNDEFINED, 0, None, "")),
+    "signed_set": SetKey((F(-3, 2), F(1, 2))),
+    "surd_set": SetKey((Surd(F(1), F(-1), 7), Surd(F(1), F(1), 7))),
+    "greater": IntervalKey((Interval(Bound(F(2), False), Bound(None, False)),)),
+}
 
 
 @pytest.mark.parametrize("case", CASES)
 @pytest.mark.parametrize("language", ["fr", "en", "nl", "de"])
 def test_teacher_examples(case, language):
     answer = case["answers"][language] if "answers" in case else case["answer"] * case.get("repeat", 1)
-    result = check(KEYS[case["kind"]], answer, language)
+    key = SPECIAL_KEYS[case["key"]] if "key" in case else KEYS[case["kind"]]
+    result = check(key, answer, language)
     assert result.verdict == case["verdict"]
     assert result.kind == case["kind"] and result.basis == "material"
+    if "reason" in case:
+        assert result.reason == case["reason"]
 
 
 def test_rounding_units_and_required_forms():
@@ -67,6 +102,14 @@ def test_undefined_and_tolerance():
     key = NumberKey(Quantity(F(5), 0, None, "5"), Rule("tolerance", tolerance=F(1, 2)))
     assert check(key, "5,5", "de").verdict == "correct"
     assert check(key, "5,6", "de").verdict == "incorrect"
+
+
+@pytest.mark.parametrize("language,key,answer", [
+    ("de", "der Begriff", "ein Begriff…"), ("fr", "l'élève", "une élève!"),
+    ("en", "the word", "a word?"), ("nl", "het woord", "een woord。"),
+])
+def test_articles_and_unicode_sentence_punctuation(language, key, answer):
+    assert check(WordKey((key,)), answer, language).verdict == "correct"
 
 
 def test_set_matching_does_not_depend_on_order_with_tolerance():

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from app.domain.answers.budget import BudgetExceeded, check_budget, deadline
-from app.domain.answers.exact import add, multiply, scale, surd
+from app.domain.answers.exact import add, divide, multiply, scale, surd
 from app.domain.answers.kinds import UNDEFINED, Bound, Exact, Interval, PiLinear, Quantity
 from app.domain.answers.units import read_unit
 from app.domain.expression import ExprError, parse
@@ -35,6 +35,12 @@ _SUPER = re.compile(r"(?<=[\d)])[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+")
 _LABEL = re.compile(r"^\s*[A-Za-z][\w₀-₉]*\s*=\s*")
 _UNIT = re.compile(r"\s*(km/h|m/s|°C|€|%|[A-Za-z]+(?:[²³23])?)\s*$")
 _EN_MEMBER_SEPARATOR = re.compile(r",(?!\d{3}(?:\D|$))")
+ARTICLES = by_language(fr=("le", "la", "les", "un", "une", "l'"), en=("the", "a", "an"),
+                       nl=("de", "het", "een"), de=("der", "die", "das", "ein", "eine"))
+
+
+class UnsupportedExact(Exception):
+    """The syntax parsed, but its value is outside the supported exact classes."""
 
 
 @dataclass(frozen=True)
@@ -42,6 +48,7 @@ class ReadNumber:
     quantity: Quantity
     remainder: Fraction | None = None
     approximate: bool = False
+    form_text: str | None = None
 
 
 def _normal(text: str) -> str:
@@ -75,13 +82,22 @@ def _expression_value(node: tuple) -> Exact | None:
         return add(left, scale(right, Fraction(-1)))
     if op == "*":
         return multiply(left, right)
-    if op == "/" and isinstance(right, Fraction) and right:
-        return scale(left, 1 / right)
-    if op == "^" and isinstance(left, Fraction) and isinstance(right, Fraction) and right.denominator == 1:
+    if op == "/":
+        return divide(left, right)
+    if op == "^" and isinstance(right, Fraction) and right.denominator == 1:
         if abs(right.numerator) > 100:
             raise BudgetExceeded
-        if not (left == 0 and right < 0):
+        if isinstance(left, Fraction) and not (left == 0 and right < 0):
             return left ** right.numerator
+        if not isinstance(left, Fraction):
+            result: Exact = Fraction(1)
+            for _ in range(abs(right.numerator)):
+                check_budget()
+                product = multiply(result, left)
+                if product is None:
+                    return None
+                result = product
+            return divide(Fraction(1), result) if right.numerator < 0 else result
     return None
 
 
@@ -100,8 +116,17 @@ def read_number(text: str, language: CourseLanguage) -> ReadNumber | None:
             text = text[len(word):].strip()
             break
     text = _LABEL.sub("", text)
+    if re.match(r"^(?:≈|~)", text):
+        approximate = True
+        text = re.sub(r"^(?:≈|~)\s*", "", text)
+    for word in APPROX_WORDS[language]:
+        if text.casefold().startswith(word + " "):
+            approximate = True
+            text = text[len(word):].strip()
+            break
     if text.casefold() in UNDEFINED_WORDS[language]:
         return ReadNumber(Quantity(UNDEFINED, 0, None, written), approximate=approximate)
+    form_text = text
     remainder = None
     rest = re.fullmatch(r"(.+?)\s+(?:Rest|remainder|reste|rest)\s+([+-]?\d+)", text, re.I)
     if rest:
@@ -137,7 +162,11 @@ def read_number(text: str, language: CourseLanguage) -> ReadNumber | None:
             else:
                 value = _expression_value(parse(text, exact=True, language=language))
         if value is None:
-            return None
+            raise UnsupportedExact
+    except UnsupportedExact:
+        if deadline.get() is not None:
+            raise
+        return None
     except BudgetExceeded:
         if deadline.get() is not None:
             raise
@@ -150,11 +179,20 @@ def read_number(text: str, language: CourseLanguage) -> ReadNumber | None:
         return None
     decimal = re.search(r"[,.](\d+)", text)
     decimals = len(decimal.group(1)) if decimal else 0
-    return ReadNumber(Quantity(value, decimals, unit, written), remainder, approximate)
+    return ReadNumber(Quantity(value, decimals, unit, written), remainder, approximate, form_text)
 
 
-def read_word(text: str, accents: bool = False) -> str:
-    text = " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+def read_word(text: str, accents: bool = False, language: CourseLanguage = "fr") -> str:
+    text = " ".join(unicodedata.normalize("NFKC", text).replace("’", "'").casefold().split())
+    while text and (text[-1].isspace() or unicodedata.category(text[-1]).startswith("P")):
+        text = text[:-1]
+    for article in ARTICLES[language]:
+        if article.endswith("'") and text.startswith(article):
+            text = text[len(article):].lstrip()
+            break
+        if text.startswith(article + " "):
+            text = text[len(article):].lstrip()
+            break
     return text if accents else "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
 
 
@@ -214,6 +252,8 @@ def read_set_details(text: str, language: CourseLanguage) -> tuple[tuple[Exact, 
         text = text[1:-1].strip()
         if not text:
             return ()
+        if _ENGLISH_GROUPING[language] and re.search(r",\d{3}(?!\d)", text):
+            return None
     for joiner in JOINERS[language]:
         text = re.sub(rf"\s+{re.escape(joiner)}\s+", ";", text, flags=re.I)
     text = re.sub(r",\s*(?=[A-Za-z][\w]*\s*=)", ";", text)
@@ -262,6 +302,21 @@ def read_point(text: str, language: CourseLanguage) -> tuple[Exact, ...] | None:
 
 def read_interval_details(text: str, language: CourseLanguage) -> tuple[tuple[Interval, tuple[int | None, int | None]], ...] | None:
     text = re.sub(r"^\s*[Ll]\s*=\s*", "", _normal(text))
+    if text in ("∅", "{}", "{ }") or text.casefold() in NO_SOLUTION[language]:
+        return ()
+    if text in ("ℝ", "R"):
+        return ((Interval(Bound(None, False), Bound(None, False)), (None, None)),)
+    double = re.fullmatch(r"(.+?)\s*(<=|>=|<|>|≤|≥)\s*[xX]\s*(<=|>=|<|>|≤|≥)\s*(.+)", text)
+    if double:
+        left, op1, op2, right = double.groups()
+        left_detail, right_detail = _detail(left, language), _detail(right, language)
+        less, greater = ("<", "<=", "≤"), (">", ">=", "≥")
+        if left_detail is None or right_detail is None or not ((op1 in less and op2 in less) or (op1 in greater and op2 in greater)):
+            return None
+        lbound = Bound(left_detail[0], op1 in ("<=", ">=", "≤", "≥"))
+        rbound = Bound(right_detail[0], op2 in ("<=", ">=", "≤", "≥"))
+        return ((Interval(lbound, rbound), (left_detail[1], right_detail[1])),) if op1 in less else (
+            (Interval(rbound, lbound), (right_detail[1], left_detail[1])),)
     inequality = re.fullmatch(r"[xX]\s*(<=|>=|<|>|≤|≥)\s*(.+)", text)
     if inequality:
         op, raw = inequality.groups()
