@@ -30,6 +30,8 @@ from app.domain.locale import DEFAULT_LOCALE, Locale
 from app.domain.marker import Marker
 from app.domain.progress import Progress
 from app.domain.revision import Outcome, RevisionChapter, RevisionScope
+from app.domain.answers.keys import PackKey
+from app.domain.answers.presentations import PendingPresentation
 
 log = logging.getLogger(__name__)
 
@@ -74,6 +76,11 @@ class TurnContext:
     revision: RevisionScope | None = None
     # What this révision noted so far, latest per (chapter id, section id): the tally `record_result` answers.
     noted: Mapping[tuple[str, str], Outcome] = field(default_factory=dict)
+    keys: Mapping[str, PackKey] = field(default_factory=dict)
+    content_version: int = 0
+    presentations: list[PendingPresentation] = field(default_factory=list)
+    bind_checks: bool = True
+    presentation_section: str | None = None
 
     def __post_init__(self) -> None:
         """A chapter mode has its chapter's path and no révision; a révision has its scope and no single path. A
@@ -115,6 +122,8 @@ class TurnContext:
         course_id: str | None = None,
         earlier_cards: Callable[[str], list[dict[str, Any]]] | None = None,
         skipped: list[str] | None = None,
+        keys: Mapping[str, PackKey] | None = None,
+        content_version: int = 0,
     ) -> TurnContext:
         """From the stored record: inconsistent progress is repaired, never rejected."""
         return cls(
@@ -129,6 +138,8 @@ class TurnContext:
             locale=locale,
             language=language,
             earlier_cards=earlier_cards,
+            keys=keys or {},
+            content_version=content_version,
         )
 
     def commit(self, progress: Progress) -> None:

@@ -19,7 +19,7 @@ from typing import Any, Literal, Union, get_args, get_origin
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.api.schemas.chat import ToolEntry
-from app.domain.board import CLEAR_MARKER, BoardCard, DefinitionBlock, ExerciseCard, card_blocks, card_marker
+from app.domain.board import CLEAR_MARKER, BoardCard, CheckQuestionCard, DefinitionBlock, ExerciseCard, card_blocks, card_marker
 from app.domain.chart import ChartBlock
 from app.domain.errors import ToolValidationError
 from app.domain.figure import FigureBlock
@@ -389,6 +389,10 @@ def display_board(args: DisplayBoardArgs, ctx: TurnContext) -> BoardSet:
             raise ToolValidationError(message)
     for name, items in drawn.items():
         log.info(f"{name}_displayed", extra={**where, **_FAMILIES[name].summary(items)})
+    if isinstance(args.card, (ExerciseCard, CheckQuestionCard)) and args.card.check is not None:
+        from app.services.tools.bind import bind
+        card, output = bind(args.card, ctx)
+        return BoardSet(card=card, marker=card.marker, output=output)
     return BoardSet(card=args.card, marker=args.card.marker)
 
 

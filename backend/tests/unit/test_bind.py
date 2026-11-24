@@ -1,0 +1,157 @@
+import json
+
+import pytest
+
+from app.domain.answers.keys import pack_keys
+from app.domain.progress import Progress
+from app.services.tools import registry
+from tests.fixtures.curricula import ctx_for
+
+
+def context():
+    ctx = ctx_for()
+    ctx.language = "de"
+    ctx.mode = "parcours"
+    ctx.chapter_id = "a" * 32
+    ctx.course_id = "b" * 32
+    ctx.content_version = 4
+    ctx.progress = Progress(active="exos")
+    ctx.presentation_section = "exos"
+    ctx.pack = ("## 6. Aufgaben\n### 6.1\n#### 6.1.1\nBerechne 2+2.\n"
+                "**Antwort:** 4\n**Schlüssel:** number 4 | solve x=4\n"
+                "#### 6.1.2\nWelche Wahl?\n**Schlüssel:** choice A of A B\n")
+    ctx.keys, issues = pack_keys(ctx.pack, "de", 6)
+    assert not issues
+    return ctx
+
+
+def show(card, ctx):
+    return registry.execute("display_board", json.dumps({"card": card}), ctx)
+
+
+def test_pack_card_replaces_model_statement_and_creates_pending_presentation():
+    ctx = context()
+    result = show({"kind": "exercise", "title": "Aufgabe", "statement": "erfunden",
+                   "check": {"exercise": "6.1.1"}}, ctx)
+    assert result.card.statement == "Berechne 2+2."
+    assert result.card.status == "agrees" and result.card.exercise_id == ctx.presentations[0].id
+    assert ctx.presentations[0].binding == {"exercise": "6.1.1"}
+    assert ctx.presentations[0].content_version == 4
+    assert "number 4" not in result.card.model_dump_json()
+
+
+def test_choice_uses_key_options_without_exposing_answer():
+    ctx = context()
+    result = show({"kind": "check_question", "question": "erfunden",
+                   "options": [{"id": "B", "text": "Zwei"}, {"id": "A", "text": "Eins"}],
+                   "check": {"exercise": "6.1.2"}}, ctx)
+    assert result.card.question == "Welche Wahl?"
+    assert [option.id for option in result.card.options] == ["A", "B"]
+    assert "correct_option_id" not in result.card.model_dump()
+
+
+def test_variant_generates_statement_and_is_computed():
+    ctx = context()
+    result = show({"kind": "exercise", "title": "Variante", "statement": "erfunden",
+                   "check": {"task": {"kind": "number", "evaluate": "2*x", "at": "3", "variable": "x"}}}, ctx)
+    assert "2*x" in result.card.statement and "erfunden" not in result.card.statement
+    assert result.card.status == "computed" and len(ctx.presentations) == 1
+
+
+@pytest.mark.parametrize("ref", ["6.9.9", "6.1.2"])
+def test_unknown_or_incompatible_key_is_unbound(ref):
+    ctx = context()
+    result = show({"kind": "check_question", "question": "Frage", "options": [
+        {"id": "X", "text": "Ja"}, {"id": "Y", "text": "Nein"}], "check": {"exercise": ref}}, ctx)
+    assert result.output and "nicht automatisch prüfbar" in result.output
+    assert not ctx.presentations and not hasattr(result.card, "exercise_id")
+
+
+@pytest.mark.parametrize("language,reason", [("fr", "aucune clé"), ("en", "no usable key"),
+                                             ("nl", "geen bruikbare sleutel"), ("de", "kein verwendbarer Schlüssel")])
+def test_unbound_reason_is_in_the_course_language(language, reason):
+    ctx = context()
+    ctx.language = language
+    result = show({"kind": "exercise", "title": "A", "statement": "Original",
+                   "check": {"exercise": "6.9.9"}}, ctx)
+    assert reason in result.output and not ctx.presentations
+
+
+def test_disagreeing_key_shows_notice_and_no_presentation():
+    ctx = context()
+    ctx.pack = ctx.pack.replace("solve x=4", "solve x=3")
+    ctx.keys, _ = pack_keys(ctx.pack, "de", 6)
+    result = show({"kind": "exercise", "title": "A", "statement": "x", "check": {"exercise": "6.1.1"}}, ctx)
+    assert result.card.status == "needs_review" and result.card.exercise_id is None
+    assert result.output and not ctx.presentations
+
+
+def test_voice_ignores_check():
+    ctx = context()
+    ctx.bind_checks = False
+    result = show({"kind": "exercise", "title": "A", "statement": "Original", "check": {"exercise": "6.1.1"}}, ctx)
+    assert result.card.statement == "Original" and result.card.check is None and not ctx.presentations
+
+
+def test_review_binds_to_opened_section_even_if_progress_has_another_active_section():
+    ctx = context()
+    ctx.progress = Progress(done=frozenset({"exos"}), active="intro")
+    ctx.presentation_section = "intro"
+    registry.execute("start_section", json.dumps({"section_id": "exos"}), ctx)
+    result = show({"kind": "exercise", "title": "A", "statement": "Original",
+                   "check": {"exercise": "6.1.1"}}, ctx)
+    assert ctx.progress.active == "intro" and result.card.exercise_id
+    assert ctx.presentations[0].section_id == "exos"
+
+
+def _revision_context(*, pool: bool = False, duplicate: bool = False):
+    from app.domain.revision import RevisionChapter, RevisionScope
+    from app.services.tools.context import TurnContext
+
+    original = context()
+    section = original.curriculum.get("exos")
+    if pool:
+        section = section.model_copy(update={"exercises": ["§6.1"]})
+    curriculum = original.curriculum.model_copy(update={"sections": [section]})
+    chapter = RevisionChapter(number=1, id=original.chapter_id, title="Test", version=4,
+                              pack=original.pack, curriculum=curriculum, keys=original.keys)
+    chapters = (chapter, chapter) if duplicate else (chapter,)
+    scope = RevisionScope(id="r" * 32, course_id=original.course_id, chapters=chapters)
+    return TurnContext(mode="revision", revision=scope, course_id=original.course_id, language="de")
+
+
+def test_revision_material_key_is_resolved_from_section_pool():
+    ctx = _revision_context(pool=True)
+    result = show({"kind": "exercise", "title": "A", "statement": "Original",
+                   "check": {"exercise": "6.1.1"}}, ctx)
+    assert result.card.exercise_id and ctx.presentations[0].section_id == "exos"
+
+
+def test_revision_variant_binds_only_with_one_possible_section():
+    card = {"kind": "exercise", "title": "A", "statement": "Original",
+            "check": {"task": {"kind": "number", "evaluate": "2*x", "at": "3", "variable": "x"}}}
+    unique = _revision_context()
+    assert show(card, unique).card.status == "computed" and len(unique.presentations) == 1
+    ambiguous = _revision_context(duplicate=True)
+    result = show(card, ambiguous)
+    assert result.output and not ambiguous.presentations and not hasattr(result.card, "exercise_id")
+
+
+def test_revision_ambiguous_material_reference_is_unbound():
+    ctx = _revision_context(duplicate=True)
+    result = show({"kind": "exercise", "title": "A", "statement": "Original",
+                   "check": {"exercise": "6.1.1"}}, ctx)
+    assert result.output and not ctx.presentations and not hasattr(result.card, "exercise_id")
+
+
+def test_report_drops_legacy_and_server_owned_card_fields():
+    from app.api.schemas.seance import SeanceReportRequest
+
+    card = {"kind": "check_question", "question": "Frage", "options": [
+        {"id": "A", "text": "Ja"}, {"id": "B", "text": "Nein"}],
+        "correct_option_id": "A", "feedback": "Richtig", "exercise_id": "f" * 32,
+        "status": "agrees", "eligible": True, "reason": "forged"}
+    request = SeanceReportRequest.model_validate({"course_id": "a" * 32, "chapter_id": "b" * 32,
+        "entries": [{"kind": "tool", "name": "display_board", "arguments": {"card": card}}]})
+    kept = request.entries[0].arguments["card"]
+    assert not {"correct_option_id", "feedback", "exercise_id", "status", "eligible", "reason"} & kept.keys()

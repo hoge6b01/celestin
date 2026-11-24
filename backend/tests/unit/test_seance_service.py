@@ -21,6 +21,7 @@ from tests.fixtures.curricula import curriculum
 CARD_A = {"kind": "explanation", "title": "Définition", "blocks": [{"type": "text", "text": "Une suite…"}]}
 CARD_B = {"kind": "check_question", "question": "Quel est u₂ ?", "options": [{"id": "a", "text": "1"}, {"id": "b", "text": "2"}],
           "correct_option_id": "a", "feedback": "Oui."}
+CARD_B_READ = {key: value for key, value in CARD_B.items() if key not in ("correct_option_id", "feedback")}
 CARD_C = {"kind": "recap", "acquired": ["La définition"], "next": "Les exercices"}
 
 
@@ -316,7 +317,7 @@ def test_earlier_cards_come_from_closed_non_review_seances_of_the_section(repos:
     assert earlier_cards(repos, user, chapter.id, chapter.version, "intro") == []  # live: restored, not noted
 
     _turn(service, user, chapter, "autre chose", [start("exos")])  # intro closed `left`
-    assert earlier_cards(repos, user, chapter.id, chapter.version, "intro") == [CARD_A, CARD_B]
+    assert earlier_cards(repos, user, chapter.id, chapter.version, "intro") == [CARD_A, CARD_B_READ]
     assert earlier_cards(repos, user, chapter.id, chapter.version, "exos") == []
     # Another content version holds nothing.
     assert earlier_cards(repos, user, chapter.id, chapter.version + 1, "intro") == []
@@ -354,12 +355,12 @@ def test_earlier_cards_read_the_transcripts_once_per_set_of_rows(repos: Reposito
     _turn(service, user, chapter, "retour", [start("intro")])  # exos closed `left`, no card
     _turn(service, user, chapter, "encore", [board(CARD_B)])
     _turn(service, user, chapter, "exos", [start("exos")])  # intro's second row closed
-    assert earlier_cards(repos, user, chapter.id, chapter.version, "intro") == [CARD_A, CARD_B]
+    assert earlier_cards(repos, user, chapter.id, chapter.version, "intro") == [CARD_A, CARD_B_READ]
     assert earlier_cards(repos, user, chapter.id, chapter.version, "exos") == []
     assert len(reads) == 2 and len(reads[1]) == 2
     # What the caller does with the list never reaches the cache.
     earlier_cards(repos, user, chapter.id, chapter.version, "intro").clear()
-    assert earlier_cards(repos, user, chapter.id, chapter.version, "intro") == [CARD_A, CARD_B]
+    assert earlier_cards(repos, user, chapter.id, chapter.version, "intro") == [CARD_A, CARD_B_READ]
 
 
 def test_the_card_cache_is_bounded() -> None:
@@ -490,7 +491,7 @@ def test_the_notebook_groups_by_section_in_path_order_oldest_first(repos: Reposi
     ]
     assert exos == [
         {"kind": "tutor", "text": "Bonjour."},
-        {"kind": "card", "card": CARD_B},
+        {"kind": "card", "card": CARD_B_READ},
         {"kind": "learner", "text": "revoir l'intro"},
         {"kind": "tutor", "text": "On reprend."},
         {"kind": "card", "card": CARD_C},

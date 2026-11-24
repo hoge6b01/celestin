@@ -381,7 +381,9 @@ async def test_the_notebook_and_the_chapter_view(make_client) -> None:
     assert notebook.status_code == 200 and notebook.headers["cache-control"] == "no-store"
     assert notebook.json() == {
         "sections": [
-            {"section_id": "suites", "items": [{"kind": "card", "card": CHECK}]},
+            {"section_id": "suites", "items": [{"kind": "card", "card": {
+                k: v for k, v in CHECK.items() if k not in ("correct_option_id", "feedback")
+            }}]},
             {
                 "section_id": "sa-definition",
                 "items": [

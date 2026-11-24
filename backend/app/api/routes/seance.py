@@ -61,12 +61,16 @@ async def read_seance(
         seance = None
         if record is not None:
             view = StoredView(chapter.curriculum, progress)
+            entries = conversations.stored_entries(record)
+            ids = [card["exercise_id"] for entry in entries if (card := conversations.card_of(entry))
+                   and isinstance(card.get("exercise_id"), str)]
+            eligibility = repos.conversations.presentation_eligibility(user.id, ids)
             seance = SeanceDTO(
                 id=record.id,
                 section_id=record.section_id,
                 entries=[
-                    stored_entry(entry, user.locale, MODE, view)
-                    for entry in conversations.stored_entries(record)
+                    stored_entry(entry, user.locale, MODE, view, eligibility)
+                    for entry in entries
                     # A refused call was never shown: the browser did not record it either.
                     if not isinstance(entry, ToolEntry) or entry.ok
                 ],

@@ -11,7 +11,7 @@ from typing import Any, Literal, Union
 
 from pydantic import BaseModel, Field
 
-from app.domain.board import BoardCard
+from app.domain.board import BoardCard, BoundCheckQuestionCard, BoundExerciseCard
 from app.domain.revision import Outcome
 
 SSE_HEADERS = {
@@ -34,7 +34,7 @@ class TextDeltaEvent(BaseModel):
 
 class BoardSetEvent(BaseModel):
     event: Literal["board.set"] = "board.set"
-    card: BoardCard
+    card: BoundExerciseCard | BoundCheckQuestionCard | BoardCard
     marker: str
 
 
@@ -96,6 +96,12 @@ class TurnEnd(BaseModel):
     usage: dict[str, Any] = {}
 
 
+class TurnStored(BaseModel):
+    event: Literal["turn.stored"] = "turn.stored"
+    exercise_ids: list[str]
+    message_id: str | None = None
+
+
 class ErrorEvent(BaseModel):
     event: Literal["error"] = "error"
     code: str
@@ -113,6 +119,7 @@ TurnEvent = Union[
     SectionSkippedEvent,
     RevisionResultEvent,
     TurnEnd,
+    TurnStored,
     ErrorEvent,
 ]
 

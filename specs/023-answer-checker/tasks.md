@@ -99,32 +99,32 @@ German message; the pack view shows « prüfbar ».
 - [x] 3.7 Frontend pack view: « prüfbar » / « Lösung prüfen » badges from `keys`; catalog keys.
   Test: component test per state.
 
-## Phase 4 — Bound cards, presentations and `turn.stored`
+## Phase 4 — Bound cards, presentations and `turn.stored` (complete)
 
 **Goal:** Célestin can put a checkable exercise on the board; it is stored with the turn and
 announced as eligible. **Verify:** a scripted (fake-provider) parcours turn with a bound card
 streams `turn.stored {exercise_ids: [id]}`; the séance read endpoint returns the card with
 `eligible: true`; a failed store streams no `turn.stored`.
 
-- [ ] 4.1 Card models: `check: CheckSpec | None` on `ExerciseCard` and `CheckQuestionCard`;
+- [x] 4.1 Card models: `check: CheckSpec | None` on `ExerciseCard` and `CheckQuestionCard`;
   `CheckQuestionCard` declaration without `correct_option_id`/`feedback`; a lenient reading model
   for stored and reported cards that drops legacy and server-set fields. Regenerate
   `board_declarations.json` (diff: only these changes). Tests: board model tests, declaration pin,
   old stored card JSON still loads.
-- [ ] 4.2 Migration `0015_answer_checker`: `exercise_presentations` and `answer_submissions`
+- [x] 4.2 Migration `0015_answer_checker`: `exercise_presentations` and `answer_submissions`
   (design 3.10, 3.11), constraints, cascades, indexes. Tests: migration up/down, constraints,
   cascades on user/course/chapter deletion.
-- [ ] 4.3 `services/tools/bind.py`: binding rules of design 3.9 (pack and variant, statement
+- [x] 4.3 `services/tools/bind.py`: binding rules of design 3.9 (pack and variant, statement
   replaced or generated, unbound reasons in the course language, `needs_review` notice without
   field); `display_board` calls it; voice path ignores `check`. Tests: `test_bind.py`.
-- [ ] 4.4 Stores: `conversations.store_seance(…, presentations=)` and `conversations.append(…,
+- [x] 4.4 Stores: `conversations.store_seance(…, presentations=)` and `conversations.append(…,
   presentations=)` write presentations in the turn's transaction; `seance/report` never creates one.
   Tests: repository tests (rollback writes nothing), report strips `exercise_id`.
-- [ ] 4.5 `turn.stored` event: store hooks return stored presentation ids; `stream_turn` sends
+- [x] 4.5 `turn.stored` event: store hooks return stored presentation ids; `stream_turn` sends
   `turn.stored {exercise_ids, message_id: null}` after a successful `on_complete`, none after a
   failure; a révision run capped by the same turn lists none. Tests: `test_sse.py` cases,
   golden SSE transcripts extended deliberately.
-- [ ] 4.6 Eligibility service (design 3.10) and per-card `eligible`/reason on the séance and
+- [x] 4.6 Eligibility service (design 3.10) and per-card `eligible`/reason on the séance and
   révision read endpoints. Tests: rollover, return to section, content change, reset, closed
   révision, foreign user.
 
@@ -200,7 +200,10 @@ Recorded here during implementation and reported to the owner at the end.
 
 - Phase 3, design §3.8: statement cuts also stop before a procedure/method line, because it can
   expose a calculation; named parts retain their enclosing subquestion's statement. A unit-bearing
-  key with a unit-free computed task stays `material`, since dimensional agreement is unproven.
+  key and a unit-free task with matching magnitudes stay `material` (dimensional agreement is
+  unproven); differing magnitudes give `needs_review` as requested by the owner.
+- Phase 3 browser verification passed on worktree build `f5e50e7` with a copied database: German
+  save, refusal, reload, subquestion badges and the disagreement badge were checked by Claude.
 - Phase 3, owner-approved safety addition: statement cuts recognize answer, method and key labels
   in common Markdown forms, including additional answer labels in all four languages; a label
   remaining inside the cut makes the statement unavailable. Keys outside the exercise section
@@ -213,6 +216,14 @@ Recorded here during implementation and reported to the owner at the end.
   unknown names are unreadable. Even quartics are additionally solved via `u = x²` when the
   resulting `u` values are rational. French rounding to tens, hundreds and thousands uses the
   corresponding named place.
+
+- Phase 4 deliberately updates the `board_declarations.json` pin: `check` is added to exercise
+  and choice cards, and `correct_option_id` and `feedback` are removed from choice declarations.
+  The clear-board declaration and all unrelated card definitions remain unchanged.
+- Phase 4, design §3.9: révision has no current chapter/section in the approved `CheckSpec`.
+  A material key is bound when its reference identifies exactly one chapter and section (including
+  pack-section pools); a variant is bound when the scope has exactly one section. Ambiguous cases
+  stay unbound, as D5 requires when a reliable binding cannot be established.
 
 - Phase 2, owner-approved design addition: word answers and keys ignore one leading article in
   the course language and trailing sentence punctuation before comparison.

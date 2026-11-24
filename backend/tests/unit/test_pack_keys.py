@@ -110,6 +110,13 @@ def test_keyed_units_do_not_claim_unproven_task_agreement():
     pack = "## 6. Aufgaben\n### 6.1 Aufgaben\n#### 6.1.1\n**Schlüssel:** number 2 m | solve x=2\n"
     keys, issues = pack_keys(pack, "de", 6)
     assert not issues and keys["6.1.1"].status == "material"
+    mismatch = "## 6. Aufgaben\n### 6.1 Aufgaben\n#### 6.1.1\n**Schlüssel:** number 3001 g | eval 3000 at x = 0\n"
+    keys, issues = pack_keys(mismatch, "de", 6)
+    assert not issues and keys["6.1.1"].status == "needs_review"
+    keys, issues = pack_keys(mismatch.replace("3001 g |", "3001 g ±2 |"), "de", 6)
+    assert not issues and keys["6.1.1"].status == "needs_review"
+    keys, issues = pack_keys(mismatch.replace("3001 g", "3000 g"), "de", 6)
+    assert not issues and keys["6.1.1"].status == "material"
 
 
 def test_inequality_task_agreement_and_named_part_cut():

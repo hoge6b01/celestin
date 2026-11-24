@@ -22,6 +22,43 @@ def test_head_matches_the_models(tmp_path) -> None:
     check_schema(engine)
 
 
+def test_answer_checker_migration_up_and_down(tmp_path) -> None:
+    from sqlalchemy import inspect
+
+    url = f"sqlite:///{tmp_path / 'answer.db'}"
+    command.upgrade(alembic_config(url), "0014")
+    command.upgrade(alembic_config(url), "0015")
+    assert {"exercise_presentations", "answer_submissions"} <= set(inspect(make_engine(url)).get_table_names())
+    command.downgrade(alembic_config(url), "0014")
+    assert not {"exercise_presentations", "answer_submissions"} & set(inspect(make_engine(url)).get_table_names())
+
+
+@pytest.mark.parametrize("deleted", ["users", "courses", "chapters"])
+def test_answer_checker_constraints_and_cascades(repos, db_engine, deleted) -> None:
+    from sqlalchemy import text
+    from sqlalchemy.exc import IntegrityError
+
+    user = repos.users.create("checker@example.test", "A", "hash")
+    course = repos.courses.create(user.id, "Math", "mathematics", max_courses=30)
+    chapter = repos.chapters.create(course.id, "source", max_chapters=40)
+    params = {"u": user.id, "c": course.id, "ch": chapter.id}
+    insert = text("insert into exercise_presentations (id,user_id,course_id,chapter_id,section_id,mode,content_version,binding,status,created_at) values ('p',:u,:c,:ch,'s','parcours',1,'{}','material',CURRENT_TIMESTAMP)")
+    with db_engine.begin() as conn:
+        conn.execute(insert, params)
+        conn.execute(text("insert into answer_submissions (id,user_id,presentation_id,request_id,source,answer,verdict,basis,created_at) values ('a',:u,'p','r','card','1','correct','material',CURRENT_TIMESTAMP)"), params)
+    with pytest.raises(IntegrityError), db_engine.begin() as conn:
+        conn.execute(text("insert into answer_submissions (id,user_id,presentation_id,request_id,source,answer,verdict,basis,created_at) values ('b',:u,'p','r','card','1','correct','material',CURRENT_TIMESTAMP)"), params)
+    with pytest.raises(IntegrityError), db_engine.begin() as conn:
+        conn.execute(text("update exercise_presentations set mode='invalid' where id='p'"))
+    with pytest.raises(IntegrityError), db_engine.begin() as conn:
+        conn.execute(text("update answer_submissions set answer='' where id='a'"))
+    key = {"users": user.id, "courses": course.id, "chapters": chapter.id}[deleted]
+    with db_engine.begin() as conn:
+        conn.execute(text(f"delete from {deleted} where id=:id"), {"id": key})
+        assert conn.execute(text("select count(*) from exercise_presentations")).scalar_one() == 0
+        assert conn.execute(text("select count(*) from answer_submissions")).scalar_one() == 0
+
+
 def test_check_schema_refuses_an_empty_database() -> None:
     engine = make_engine("sqlite://")
     with pytest.raises(SchemaOutdated, match="alembic upgrade head"):

@@ -84,6 +84,9 @@ class RevisionService:
         self._settings = settings
         self._curricula = curricula
 
+    def presentation_eligibility(self, user_id: str, ids: list[str]):
+        return self._repos.conversations.presentation_eligibility(user_id, ids)
+
     # ------------------------------------------------------------------ chapters
 
     def chapters(self, user_id: str, course: CourseRecord, ids: Iterable[str] | None = None) -> list[CourseChapter]:
@@ -234,13 +237,13 @@ class RevisionService:
         added = conversations.opening(stored, message, RevisionStarted)
         return [*stored, *added], added
 
-    def append(self, conversation: ConversationRecord, entries: list[Entry]) -> None:
+    def append(self, conversation: ConversationRecord, entries: list[Entry], presentations=()) -> ConversationRecord | None:
         """One write, after the turn ended: the discussion's policy (a stopped or failed turn stores nothing), with
         the turn's results read from its stored `record_result` calls, in the same transaction (D6: a result never
         exists without its stored call). Another turn stored first is the révision's `409 conversation_busy`."""
         results = turn_results(conversation, entries)
         try:
-            conversations.append(self._repos, self._settings, conversation, entries, results)
+            after = conversations.append(self._repos, self._settings, conversation, entries, results, presentations)
         except ConversationBusy:
             raise RevisionBusy() from None
         for result in results:
@@ -254,6 +257,7 @@ class RevisionService:
                     "outcome": result.outcome,
                 },
             )
+        return after
 
 
 def turn_results(conversation: ConversationRecord, entries: list[Entry]) -> list[NewResult]:

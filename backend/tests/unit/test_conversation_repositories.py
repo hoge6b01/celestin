@@ -32,6 +32,62 @@ def _say(text: str) -> dict:
     return {"kind": "learner", "text": text}
 
 
+def test_presentations_are_written_with_their_seance_and_rollback(repos, db_engine):
+    from app.db.repositories import SeanceSegment
+    from app.domain.answers.presentations import PendingPresentation
+
+    user = _student(repos)
+    course, chapter = _course_and_chapter(repos, user)
+    pending = PendingPresentation("p" * 32, course, chapter, "intro", 0, {"exercise": "6.1.1"}, "material")
+    card = {"kind": "tool", "name": "display_board", "arguments": {"card": {"exercise_id": pending.id}}}
+    with pytest.raises(ValueError):
+        repos.conversations.store_seance(user, chapter, 0, live_id=None, expected_count=0,
+                                         segments=[SeanceSegment("intro", [], 0)], presentations=[pending])
+    with db_engine.connect() as conn:
+        assert conn.execute(sql_text("select count(*) from conversations")).scalar_one() == 0
+        assert conn.execute(sql_text("select count(*) from exercise_presentations")).scalar_one() == 0
+    rows = repos.conversations.store_seance(user, chapter, 0, live_id=None, expected_count=0,
+                                            segments=[SeanceSegment("intro", [card], 1)], presentations=[pending])
+    with db_engine.connect() as conn:
+        assert conn.execute(sql_text("select conversation_id from exercise_presentations")).scalar_one() == rows[0].id
+    assert repos.conversations.presentation_eligibility(user, [pending.id])[pending.id] == (True, None)
+    assert repos.conversations.presentation_eligibility("other", [pending.id]) == {}
+    rolled = repos.conversations.store_seance(user, chapter, 0, live_id=rows[0].id, expected_count=1,
+        segments=[SeanceSegment("intro", [], 0, "capped"), SeanceSegment("intro", [], 0)])
+    assert repos.conversations.presentation_eligibility(user, [pending.id])[pending.id] == (True, None)
+    switched = repos.conversations.store_seance(user, chapter, 0, live_id=rolled[-1].id, expected_count=0,
+        segments=[SeanceSegment("intro", [], 0, "left"), SeanceSegment("other", [], 0)])
+    assert repos.conversations.presentation_eligibility(user, [pending.id])[pending.id] == (False, "section_changed")
+    repos.conversations.store_seance(user, chapter, 0, live_id=switched[-1].id, expected_count=0,
+        segments=[SeanceSegment("other", [], 0, "left"), SeanceSegment("intro", [], 0)])
+    assert repos.conversations.presentation_eligibility(user, [pending.id])[pending.id] == (True, None)
+    with db_engine.begin() as conn:
+        conn.execute(sql_text("update chapters set content_version=1 where id=:chapter"), {"chapter": chapter})
+    assert repos.conversations.presentation_eligibility(user, [pending.id])[pending.id] == (False, "content_changed")
+    with db_engine.begin() as conn:
+        conn.execute(sql_text("update chapters set content_version=0 where id=:chapter"), {"chapter": chapter})
+    repos.progress.reset(user, chapter)
+    assert repos.conversations.presentation_eligibility(user, [pending.id])[pending.id] == (False, "reset")
+
+
+def test_revision_presentations_commit_or_rollback_with_turn(repos, db_engine):
+    from app.domain.answers.presentations import PendingPresentation
+
+    user = _student(repos)
+    course, chapter = _course_and_chapter(repos, user)
+    run = repos.conversations.start_revision(user, course, [{"chapter_id": chapter, "content_version": 0}])
+    pending = PendingPresentation("q" * 32, course, chapter, "intro", 0, {"exercise": "6.1.1"}, "material")
+    card = {"kind": "tool", "name": "display_board", "arguments": {"card": {"exercise_id": pending.id}}}
+    with pytest.raises(ConversationBusy):
+        repos.conversations.append(run.id, [card], expected_count=9, **BIG, presentations=[pending])
+    with db_engine.connect() as conn:
+        assert conn.execute(sql_text("select count(*) from exercise_presentations")).scalar_one() == 0
+    repos.conversations.append(run.id, [card], expected_count=0, **BIG, presentations=[pending])
+    assert repos.conversations.presentation_eligibility(user, [pending.id])[pending.id] == (True, None)
+    repos.conversations.close(run.id, "capped")
+    assert repos.conversations.presentation_eligibility(user, [pending.id])[pending.id] == (False, "revision_closed")
+
+
 def test_start_creates_a_live_empty_conversation(repos: Repositories) -> None:
     user = _student(repos)
     chapter = _chapter(repos, user)

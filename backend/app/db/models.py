@@ -17,6 +17,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -320,6 +321,51 @@ class RevisionResultRow(Base):
     conversation_id: Mapped[str | None] = mapped_column(
         String(32), ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True
     )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ExercisePresentationRow(Base):
+    __tablename__ = "exercise_presentations"
+    __table_args__ = (
+        CheckConstraint("mode in ('parcours','revision')", name="ck_exercise_presentations_mode"),
+        CheckConstraint("status in ('material','agrees','computed')", name="ck_exercise_presentations_status"),
+        Index("ix_exercise_presentations_user_chapter", "user_id", "chapter_id"),
+        Index("ix_exercise_presentations_conversation", "conversation_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(32), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    course_id: Mapped[str] = mapped_column(String(32), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
+    chapter_id: Mapped[str] = mapped_column(String(32), ForeignKey("chapters.id", ondelete="CASCADE"), nullable=False)
+    section_id: Mapped[str] = mapped_column(String(40), nullable=False)
+    mode: Mapped[str] = mapped_column(String(12), nullable=False)
+    content_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    conversation_id: Mapped[str | None] = mapped_column(String(32), ForeignKey("conversations.id", ondelete="SET NULL"))
+    binding: Mapped[dict] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(12), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AnswerSubmissionRow(Base):
+    __tablename__ = "answer_submissions"
+    __table_args__ = (
+        UniqueConstraint("user_id", "request_id", name="uq_answer_submissions_user_request"),
+        CheckConstraint("source in ('card','choice')", name="ck_answer_submissions_source"),
+        CheckConstraint("length(answer) between 1 and 200", name="ck_answer_submissions_answer_length"),
+        CheckConstraint("verdict in ('correct','incorrect','unreadable','precision','unit_differs','form_differs','form_unchecked','undecided')", name="ck_answer_submissions_verdict"),
+        CheckConstraint("basis in ('material','computed','both')", name="ck_answer_submissions_basis"),
+        Index("ix_answer_submissions_presentation", "presentation_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(32), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    presentation_id: Mapped[str] = mapped_column(String(32), ForeignKey("exercise_presentations.id", ondelete="CASCADE"), nullable=False)
+    request_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    source: Mapped[str] = mapped_column(String(8), nullable=False)
+    answer: Mapped[str] = mapped_column(String(200), nullable=False)
+    verdict: Mapped[str] = mapped_column(String(20), nullable=False)
+    basis: Mapped[str] = mapped_column(String(8), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 

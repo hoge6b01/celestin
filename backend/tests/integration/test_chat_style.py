@@ -76,7 +76,7 @@ async def test_a_turn_with_a_tool_call_streams_text_and_a_board(settings, db_eng
         r = await client.post("/api/chat", json={**LESSON, "message": None})
     assert r.status_code == 200
     frames = sse_frames(r.text)
-    assert [name for name, _ in frames] == ["turn.start", "text.delta", "board.set", "text.delta", "turn.end"]
+    assert [name for name, _ in frames] == ["turn.start", "text.delta", "board.set", "text.delta", "turn.stored", "turn.end"]
     assert frames[1][1]["text"] == "Regarde le tableau." and frames[3][1]["text"] == "Tu suis ?"  # no visible thinking
     assert frames[2][1]["card"]["title"] == "Somme d'une SG"
     assert frames[-1][1]["usage"]["input_tokens"] == 5

@@ -49,12 +49,17 @@ log = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def _dto(conversation: ConversationRecord, chapters: list[CourseChapter], locale: Locale) -> RevisionDTO:
+def _dto(conversation: ConversationRecord, chapters: list[CourseChapter], locale: Locale,
+         revisions: RevisionService) -> RevisionDTO:
     view = StoredView(chapters={c.record.id: c.lesson.curriculum for c in chapters if c.lesson is not None})
+    entries = conversations.stored_entries(conversation)
+    ids = [card["exercise_id"] for entry in entries if (card := conversations.card_of(entry))
+           and isinstance(card.get("exercise_id"), str)]
+    eligibility = revisions.presentation_eligibility(conversation.user_id, ids)
     return RevisionDTO(
         id=conversation.id,
         chapter_ids=list(scope_versions(conversation)),
-        entries=[stored_entry(entry, locale, MODE, view) for entry in conversations.stored_entries(conversation)],
+        entries=[stored_entry(entry, locale, MODE, view, eligibility) for entry in entries],
         entry_count=conversation.entry_count,
         created_at=conversation.created_at,
     )
@@ -90,7 +95,7 @@ def _view(
     """The page's one read, from the chapters already loaded: the GET's answer, and the POST's."""
     results = revisions.results(user.id, course, chapters)
     return RevisionView(
-        revision=_dto(live, chapters, user.locale) if live is not None else None,
+        revision=_dto(live, chapters, user.locale, revisions) if live is not None else None,
         chapters=[_chapter(c) for c in chapters],
         results=[
             RevisionResultDTO(chapter_id=chapter_id, section_id=section_id, outcome=noted.outcome, at=noted.at)
@@ -154,10 +159,13 @@ async def revision_turn(
 
     conversation, ctx, added, items = await run_in_threadpool(prepare)
 
-    async def store(produced: list[TurnEvent], _: TurnEnd) -> None:
+    async def store(produced: list[TurnEvent], _: TurnEnd) -> list[str]:
         """One write, after the turn ended, with the turn's results: a provider failure or a disconnect never
         reaches here, so nothing half-finished is stored, and no result without its call (D6)."""
         entries = [*added, *entries_from_events(produced)]
-        await run_in_threadpool(revisions.append, conversation, entries)
+        await run_in_threadpool(revisions.append, conversation, entries, tuple(ctx.presentations))
+        ids = [presentation.id for presentation in ctx.presentations]
+        eligibility = await run_in_threadpool(repos.conversations.presentation_eligibility, user.id, ids)
+        return [ident for ident in ids if eligibility.get(ident, (False, None))[0]]
 
     return turn_response(tutor, items, ctx, request, on_complete=store)

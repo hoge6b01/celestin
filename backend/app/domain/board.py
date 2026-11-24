@@ -190,6 +190,20 @@ class WorkedExampleCard(_Card):
     steps: Annotated[list[Step], Field(min_length=1, max_length=8)]
 
 
+class TaskArgs(_Model):
+    kind: Literal["choice", "number", "expression", "interval", "set", "point", "word", "mapping"]
+    solve: Annotated[str | None, NOT_PROSE] = None
+    evaluate: Annotated[str | None, NOT_PROSE] = None
+    at: Annotated[str | None, NOT_PROSE] = None
+    variable: Annotated[str, Field(pattern=r"^[a-z]$"), NOT_PROSE]
+    round: Annotated[int | None, Field(ge=-3, le=6)] = None
+
+
+class CheckSpec(_Model):
+    exercise: Annotated[str | None, Field(max_length=24), NOT_PROSE] = None
+    task: TaskArgs | None = None
+
+
 class ExerciseCard(_Card):
     kind: Literal["exercise"] = "exercise"
     marker: ClassVar[Marker] = Marker("marker.exercise")
@@ -197,6 +211,7 @@ class ExerciseCard(_Card):
     statement: NonEmpty
     drawing: Drawing | None = None
     hint: str | None = None
+    check: CheckSpec | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class CheckQuestionCard(_Card):
@@ -204,17 +219,24 @@ class CheckQuestionCard(_Card):
     marker: ClassVar[Marker] = Marker("marker.check_question")
     question: NonEmpty
     options: Annotated[list[Option], Field(min_length=2, max_length=4)]
-    correct_option_id: Annotated[NonEmpty, NOT_PROSE]
-    feedback: NonEmpty
+    check: CheckSpec | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
-    def _correct_option_exists(self) -> CheckQuestionCard:
+    def _unique_options(self) -> CheckQuestionCard:
         ids = [o.id for o in self.options]
-        if self.correct_option_id not in ids:
-            raise ValueError(f"correct_option_id must be one of {ids}")
         if len(set(ids)) != len(ids):
             raise ValueError("option ids must be unique")
         return self
+
+
+class BoundExerciseCard(ExerciseCard):
+    exercise_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    status: Literal["material", "agrees", "computed", "needs_review"]
+
+
+class BoundCheckQuestionCard(CheckQuestionCard):
+    exercise_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    status: Literal["material", "agrees", "computed", "needs_review"]
 
 
 class RecapCard(_Card):
@@ -254,13 +276,25 @@ CLEAR_MARKER = Marker("marker.cleared")
 _CARD = TypeAdapter(BoardCard)
 
 
+def clean_card(value: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in value.items() if k not in
+            {"correct_option_id", "feedback", "exercise_id", "status", "eligible", "reason"}}
+
+
+def read_card(value: Any) -> BoardCard:
+    """Read a stored or reported card without trusting legacy or server-owned fields."""
+    if isinstance(value, dict):
+        value = clean_card(value)
+    return _CARD.validate_python(value)
+
+
 def card_marker(arguments: dict[str, Any]) -> Marker | None:
     """The marker a stored `display_board` call shows: its card's own, the one the live
     call returned (`card.marker`), from the recorded arguments alone. None when the card
     no longer validates: the call then shows without a label rather than a wrong one.
     The registry's `shown` hook for the board tools reads it (spec 018)."""
     try:
-        return _CARD.validate_python(arguments.get("card")).marker
+        return read_card(arguments.get("card")).marker
     except ValidationError:
         return None
 

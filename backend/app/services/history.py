@@ -7,6 +7,7 @@ import logging
 from typing import Any
 
 from app.api.schemas.chat import Entry, LearnerEntry, ToolEntry, TutorEntry
+from app.domain.board import clean_card
 from app.domain.language import DEFAULT_COURSE_LANGUAGE, CourseLanguage, by_language
 from app.services.tools import registry
 from app.services.tools.context import TurnContext
@@ -105,6 +106,9 @@ def to_provider_input(
                 items.append({"role": "assistant", "content": entry.text})
         else:
             call_id = f"call_{index}"
+            arguments = entry.arguments
+            if entry.name == "display_board" and isinstance(arguments.get("card"), dict):
+                arguments = {**arguments, "card": clean_card(arguments["card"])}
             # A function_call is never emitted without its output: the model would
             # reject an unanswered call on the next turn.
             items.append(
@@ -112,7 +116,7 @@ def to_provider_input(
                     "type": "function_call",
                     "call_id": call_id,
                     "name": entry.name,
-                    "arguments": json.dumps(entry.arguments, ensure_ascii=False),
+                    "arguments": json.dumps(arguments, ensure_ascii=False),
                 }
             )
             items.append(

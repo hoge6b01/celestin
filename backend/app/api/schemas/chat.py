@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal, Union
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, model_validator
 
 from app.config import get_settings
-from app.domain.board import BoardCard
+from app.domain.board import BoardCard, read_card
 from app.domain.progress import Progress
 from app.domain.revision import Outcome
 
@@ -104,9 +104,10 @@ def reported_problem(entry: Entry) -> str | None:
         return f"arguments over {REPORTED_ARGUMENTS_MAX} characters"
     if entry.name == "display_board":
         try:
-            _CARD.validate_python(entry.arguments.get("card"))
+            card = read_card(entry.arguments.get("card"))
         except ValidationError:
             return "card is not a valid board card"
+        entry.arguments = {**entry.arguments, "card": card.model_dump(mode="json", exclude_unset=True)}
     return None
 
 

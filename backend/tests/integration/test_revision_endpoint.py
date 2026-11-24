@@ -306,7 +306,7 @@ async def test_the_opening_turn_reads_the_chosen_chapters_and_is_stored_once(mak
         revision = await start(client, [CHAPTER_ID, second])
         status, body = await turn(client, revision["id"], None)
         assert status == 200
-        assert [name for name, _ in frames(body)] == ["turn.start", "text.delta", "turn.end"]
+        assert [name for name, _ in frames(body)] == ["turn.start", "text.delta", "turn.stored", "turn.end"]
         read = (await client.get(url())).json()["revision"]
     assert [(e["kind"], e["text"]) for e in read["entries"]] == [("tutor", "Bonsoir !")] and read["entry_count"] == 1
 
@@ -490,7 +490,7 @@ async def test_a_revision_never_writes_progress(make_client) -> None:
         revision = await start(client, [CHAPTER_ID])
         status, body = await turn(client, revision["id"], "ouvre la section 2")
         assert status == 200
-        assert [name for name, _ in frames(body)] == ["turn.start", "text.delta", "turn.end"]
+        assert [name for name, _ in frames(body)] == ["turn.start", "text.delta", "turn.stored", "turn.end"]
         after = client.app.state.repos.progress.load(client.user["id"], CHAPTER_ID)
         rows = count(client, ProgressRow)
     assert after == before and rows == 1
@@ -538,7 +538,7 @@ async def test_a_noted_result_is_an_event_a_row_and_a_stored_entry(make_client) 
             rows = s.execute(select(RevisionResultRow)).scalars().all()
             stored = s.scalar(select(ConversationRow.entries).where(ConversationRow.id == revision["id"]))
 
-    assert [name for name, _ in events] == ["turn.start", "revision.result", "text.delta", "turn.end"]
+    assert [name for name, _ in events] == ["turn.start", "revision.result", "text.delta", "turn.stored", "turn.end"]
     # The wire carries the chapter's id, the section, the word and the marker: not the number nor the tally.
     assert events[1][1] == {
         "chapter_id": second, "section_id": "graphiques", "outcome": "shaky",

@@ -24,7 +24,7 @@ from fastapi import Request
 from fastapi.responses import StreamingResponse
 
 from app.api.locale import locale_of
-from app.api.schemas.events import HEARTBEAT, SSE_HEADERS, ErrorEvent, TurnEnd, TurnEvent, to_sse
+from app.api.schemas.events import HEARTBEAT, SSE_HEADERS, ErrorEvent, TurnEnd, TurnEvent, TurnStored, to_sse
 from app.domain.errors import TutorError
 from app.domain.locale import Locale
 from app.services.tools.context import TurnContext
@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 
 HEARTBEAT_INTERVAL_S = 15.0
 
-OnComplete = Callable[[list[TurnEvent], TurnEnd], Awaitable[None]]
+OnComplete = Callable[[list[TurnEvent], TurnEnd], Awaitable[list[str] | None]]
 
 
 def turn_response(
@@ -81,18 +81,21 @@ async def stream_turn(
                     return
                 if isinstance(event, TurnEnd) and on_complete is not None:
                     try:
-                        await on_complete(produced, event)
+                        stored = await on_complete(produced, event)
+                        if stored is not None:
+                            await queue.put(to_sse(TurnStored(exercise_ids=stored)))
                     except TutorError as exc:
                         await queue.put(to_sse(_error_event(exc, locale)))
-                    except Exception:
-                        log.exception("turn_complete_hook_failed")
+                    except Exception as exc:
+                        # Database exception text may contain the transcript or binding parameters.
+                        log.error("turn_complete_hook_failed", extra={"reason": type(exc).__name__})
                         await queue.put(to_sse(_error_event(TutorError(), locale)))
                 if on_complete is not None:
                     produced.append(event)
                 await queue.put(to_sse(event))
         except Exception as exc:
             if not isinstance(exc, TutorError):
-                log.exception("turn_failed")
+                log.error("turn_failed", extra={"reason": type(exc).__name__})
                 exc = TutorError()
             await queue.put(to_sse(_error_event(exc, locale)))
             await queue.put(to_sse(TurnEnd(reason="end")))

@@ -203,7 +203,8 @@ def _agreement_inner(key: object, task: Evaluate | Solve, kind: str, rule: Rule,
         return "material"
     if isinstance(key, NumberKey) and isinstance(computed, NumberKey):
         if key.quantity.unit is not None or computed.quantity.unit is not None:
-            return "material"  # a unit-free task cannot certify dimensional agreement
+            verdict = _equal(computed.quantity.value, key.quantity.value, Rule(), 0)
+            return "needs_review" if verdict == "incorrect" else "material"
         verdict = _equal(computed.quantity.value, key.quantity.value, rule, max(0, rule.round or 0))
     elif isinstance(key, SetKey) and isinstance(computed, SetKey):
         if isinstance(key.values, str) or isinstance(computed.values, str):

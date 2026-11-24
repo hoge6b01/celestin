@@ -32,6 +32,7 @@ from app.config import Settings
 from app.db.base import utcnow
 from app.db.repositories import ConversationRecord, Repositories
 from app.domain.chapter import LessonChapter
+from app.domain.answers.presentations import PendingPresentation
 from app.domain.errors import TutorError
 from app.domain.mode import Mode
 from app.domain.revision import NewResult
@@ -222,7 +223,8 @@ def append(
     conversation: ConversationRecord,
     entries: list[Entry],
     results: Sequence[NewResult] = (),
-) -> None:
+    presentations: Sequence[PendingPresentation] = (),
+) -> ConversationRecord | None:
     """One write, after the turn ended (007 NFR 4.4.1): a discussion's or a révision's turn, `[learner?,
     *produced]`, appended whole under the optimistic guard, with a révision's results (spec 020 D6) in the same
     transaction; crossing a cap closes the row `capped`. Another turn that appended first is `ConversationBusy`.
@@ -239,6 +241,7 @@ def append(
             max_chars=settings.discussion_max_chars,
             cards=card_count(entries),
             results=results,
+            presentations=presentations,
         )
     except Exception as exc:
         # The turn reached the learner but is lost to the store: the one case
@@ -262,3 +265,4 @@ def append(
             "closed": after.closed_reason,
         },
     )
+    return after

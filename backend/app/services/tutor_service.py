@@ -133,7 +133,7 @@ class TutorService:
                 self._log_turn(
                     turn_id, round_index + 1, tool_log, "error", started, first_token_at, usage, ctx
                 )
-                log.warning("provider_failed", extra={"turn_id": turn_id, "detail": failure.message})
+                log.warning("provider_failed", extra={"turn_id": turn_id, "code": failure.code})
                 raise errors.from_code(failure.code)
 
             if not calls:
@@ -176,7 +176,7 @@ class TutorService:
                 elif isinstance(outcome, SectionCompleted):
                     log.info(
                         "section_completed",
-                        extra={"turn_id": turn_id, "section_id": outcome.section.id, "summary": outcome.summary},
+                        extra={"turn_id": turn_id, "section_id": outcome.section.id},
                     )
                 elif isinstance(outcome, SectionSkipped):
                     log.info("section_skipped", extra={"turn_id": turn_id, "section_id": outcome.section.id})

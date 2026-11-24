@@ -225,6 +225,7 @@ class VoiceService:
         """What the text loop does for one call, as a response the browser relays.
         `ctx` carries the stored progress and the store, as in the text loop."""
         before = ctx.progress
+        ctx.bind_checks = False
         try:
             outcome = registry.execute(name, arguments, ctx)
         except ToolValidationError as exc:

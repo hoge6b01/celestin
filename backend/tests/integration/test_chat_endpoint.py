@@ -50,6 +50,7 @@ async def test_golden_text_only(make_client) -> None:
         + "}\n\n"
         'event: text.delta\ndata: {"block_id":0,"text":"Salut "}\n\n'
         'event: text.delta\ndata: {"block_id":0,"text":"!"}\n\n'
+        'event: turn.stored\ndata: {"exercise_ids":[],"message_id":null}\n\n'
         'event: turn.end\ndata: {"reason":"end","usage":{"input_tokens":9}}\n\n'
     )
 
@@ -71,6 +72,7 @@ async def test_golden_text_board_text(make_client) -> None:
         "text.delta",
         "board.set",
         "text.delta",
+        "turn.stored",
         "turn.end",
     ]
     assert got[2][1]["marker"] == "explication affichée"
@@ -93,7 +95,7 @@ async def test_golden_tool_self_correction(make_client) -> None:
     )
     _, body, _ = await post(make_client, llm)
     names = [name for name, _ in frames(body)]
-    assert names == ["turn.start", "board.set", "text.delta", "turn.end"]
+    assert names == ["turn.start", "board.set", "text.delta", "turn.stored", "turn.end"]
     assert "error" not in names
 
 
@@ -271,7 +273,7 @@ async def test_golden_section_start_and_done(make_client) -> None:
     )
     _, body, _ = await post(make_client, llm)
     got = frames(body)
-    assert [name for name, _ in got] == ["turn.start", "text.delta", "section.start", "text.delta", "turn.end"]
+    assert [name for name, _ in got] == ["turn.start", "text.delta", "section.start", "text.delta", "turn.stored", "turn.end"]
     assert got[2][1] == {
         "section_id": "suites",
         "review": False,
@@ -286,7 +288,7 @@ async def test_golden_section_start_and_done(make_client) -> None:
     )
     _, body, _ = await post(make_client, llm, progress={"done": [], "active": "suites"}, message="c'est bon")
     got = frames(body)
-    assert [name for name, _ in got] == ["turn.start", "section.done", "turn.end"]
+    assert [name for name, _ in got] == ["turn.start", "section.done", "turn.stored", "turn.end"]
     assert got[1][1] == {
         "section_id": "suites",
         "next_section_id": "sa-definition",
@@ -303,7 +305,7 @@ async def test_golden_step_ready(make_client) -> None:
     )
     _, body, _ = await post(make_client, llm)
     got = frames(body)
-    assert [name for name, _ in got] == ["turn.start", "text.delta", "step.ready", "text.delta", "turn.end"]
+    assert [name for name, _ in got] == ["turn.start", "text.delta", "step.ready", "text.delta", "turn.stored", "turn.end"]
     assert got[2][1] == {"marker": "étape suivante proposée"}
 
 
@@ -324,7 +326,7 @@ async def test_golden_section_skipped(make_client) -> None:
     async with client:
         r = await client.post("/api/chat", json={**BODY, "message": "je l'ai déjà vue en classe"})
     got = frames(r.text)
-    assert [name for name, _ in got] == ["turn.start", "section.skipped", "text.delta", "turn.end"]
+    assert [name for name, _ in got] == ["turn.start", "section.skipped", "text.delta", "turn.stored", "turn.end"]
     assert got[1][1] == {
         "section_id": "suites",
         "next_section_id": "sa-definition",
@@ -347,7 +349,7 @@ async def test_golden_section_skipped(make_client) -> None:
 async def test_skipping_a_done_section_is_refused_and_persists_nothing(make_client) -> None:
     llm = FakeLLM([[call("skip_section", {"section_id": "suites"}), Completed()], [Completed()]])
     _, body, _ = await post(make_client, llm, progress={"done": ["suites"], "active": None}, message="on passe")
-    assert [name for name, _ in frames(body)] == ["turn.start", "turn.end"]
+    assert [name for name, _ in frames(body)] == ["turn.start", "turn.stored", "turn.end"]
     outputs = [i for i in llm.calls[1]["input"] if i.get("type") == "function_call_output"]
     assert "déjà faite" in json.loads(outputs[0]["output"])["error"]
 
@@ -363,7 +365,7 @@ async def test_the_state_message_counts_the_skipped_sections(make_client) -> Non
 async def test_refused_section_start_emits_no_event(make_client) -> None:
     llm = FakeLLM([[call("start_section", {"section_id": "nope"}), Completed()], [Completed()]])
     _, body, _ = await post(make_client, llm)
-    assert [name for name, _ in frames(body)] == ["turn.start", "turn.end"]
+    assert [name for name, _ in frames(body)] == ["turn.start", "turn.stored", "turn.end"]
     outputs = [i for i in llm.calls[1]["input"] if i.get("type") == "function_call_output"]
     assert json.loads(outputs[0]["output"])["ok"] is False
 

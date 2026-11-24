@@ -47,14 +47,19 @@ async def chat(
     def prepare():
         chapter, ctx = open_lesson(user, payload.course_id, payload.chapter_id, repos, curricula)
         turn, read = seances.open_turn(user.id, chapter, ctx.progress, payload.message)
+        ctx.presentation_section = turn.section_id
         # Only the turn's ids and counts outlive this: the parsed transcript is dropped with `read`.
         return ctx, turn, tutor.build_input(chapter, read, ctx)
 
     ctx, turn, items = await run_in_threadpool(prepare)
 
-    async def store(produced: list[TurnEvent], _: TurnEnd) -> None:
+    async def store(produced: list[TurnEvent], _: TurnEnd) -> list[str]:
         """One write, after the turn ended (spec 018 D3). A provider failure, a
         disconnect or a stop never reaches here (D7)."""
-        await run_in_threadpool(seances.store, turn, [*turn.added, *entries_from_events(produced)])
+        await run_in_threadpool(seances.store, turn, [*turn.added, *entries_from_events(produced)],
+                                tuple(ctx.presentations))
+        ids = [presentation.id for presentation in ctx.presentations]
+        eligibility = await run_in_threadpool(repos.conversations.presentation_eligibility, user.id, ids)
+        return [ident for ident in ids if eligibility.get(ident, (False, None))[0]]
 
     return turn_response(tutor, items, ctx, request, on_complete=store)

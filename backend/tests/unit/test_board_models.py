@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from app.domain.board import BoardCard
+from app.domain.board import BoardCard, read_card
 from app.domain.chart import ChartBlock
 from app.domain.figure import FigureBlock
 from app.domain.flowchart import FlowchartBlock
@@ -45,8 +45,6 @@ VALID = {
         "kind": "check_question",
         "question": "Pourquoi $q \\neq 1$ ?",
         "options": [{"id": "a", "text": "Division par zéro"}, {"id": "b", "text": "Autre"}],
-        "correct_option_id": "a",
-        "feedback": "Exact.",
     },
     "recap": {"kind": "recap", "acquired": ["Sn d'une SG"], "watch": ["l'indice"], "next": "Les limites"},
 }
@@ -62,16 +60,26 @@ def test_check_question_needs_two_to_four_options() -> None:
     five = {
         **VALID["check_question"],
         "options": [{"id": c, "text": "x"} for c in "abcde"],
-        "correct_option_id": "a",
     }
     for payload in (one, five):
         with pytest.raises(ValidationError):
             ADAPTER.validate_python(payload)
 
 
-def test_correct_option_must_exist() -> None:
-    with pytest.raises(ValidationError, match="correct_option_id"):
-        ADAPTER.validate_python({**VALID["check_question"], "correct_option_id": "zzz"})
+def test_legacy_choice_and_server_fields_are_only_accepted_for_reading() -> None:
+    legacy = {**VALID["check_question"], "correct_option_id": "a", "feedback": "Exact.",
+              "exercise_id": "fake", "status": "agrees", "eligible": True}
+    with pytest.raises(ValidationError):
+        ADAPTER.validate_python(legacy)
+    card = read_card(legacy).model_dump()
+    assert not {"correct_option_id", "feedback", "exercise_id", "status", "eligible"} & card.keys()
+
+
+def test_card_accepts_a_bounded_check_spec() -> None:
+    card = ADAPTER.validate_python({**VALID["exercise"], "check": {"exercise": "6.1.1"}})
+    assert card.check.exercise == "6.1.1"
+    with pytest.raises(ValidationError):
+        ADAPTER.validate_python({**VALID["exercise"], "check": {"exercise": "x" * 25}})
 
 
 def test_option_ids_must_be_unique() -> None:

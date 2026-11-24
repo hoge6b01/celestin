@@ -1,0 +1,128 @@
+"""The fake-provider path from a bound board card to an eligible stored presentation."""
+from app.db.models import ChapterRow
+from app.providers.base import Completed
+from tests.conftest import CHAPTER_ID, COURSE_ID, LESSON, seed_progress, sse_frames, tool_call
+from tests.fixtures.fake_llm import FakeLLM
+
+
+def _script():
+    card = {"kind": "exercise", "title": "Exercice", "statement": "Inventé",
+            "check": {"exercise": "6.1.1"}}
+    return FakeLLM([[tool_call("start_section", {"section_id": "suites"}),
+                     tool_call("display_board", {"card": card})], [Completed()]])
+
+
+def _key_pack(app):
+    with app.state.repos.chapters._factory() as session:
+        chapter = session.get(ChapterRow, CHAPTER_ID)
+        chapter.pack = chapter.pack.replace("#### 6.1.2", "**Clé:** number 59\n\n#### 6.1.2", 1)
+        session.commit()
+
+
+async def test_bound_parcours_turn_stores_presentation_and_restores_eligibility(make_client):
+    client, _ = make_client(_script())
+    async with client:
+        _key_pack(client.app)
+        response = await client.post("/api/chat", json={**LESSON, "message": None})
+        events = sse_frames(response.text)
+        board = next(data for name, data in events if name == "board.set")["card"]
+        stored = next(data for name, data in events if name == "turn.stored")
+        assert stored == {"exercise_ids": [board["exercise_id"]], "message_id": None}
+        assert board["status"] == "material" and "Inventé" not in board["statement"]
+        assert "**Réponse" not in board["statement"]
+        response = await client.get(f"/api/courses/{COURSE_ID}/chapters/{CHAPTER_ID}/seance")
+        cards = [e["arguments"]["card"] for e in response.json()["seance"]["entries"]
+                 if e["name"] == "display_board"]
+        assert cards[0]["exercise_id"] == board["exercise_id"] and cards[0]["eligible"] is True
+
+
+async def test_review_uses_opened_section_instead_of_other_active_progress(make_client):
+    client, _ = make_client(_script())
+    async with client:
+        _key_pack(client.app)
+        seed_progress(client.app, client.user["id"], CHAPTER_ID, ["suites"], "sa-definition")
+        response = await client.post("/api/chat", json={**LESSON, "message": None})
+        events = sse_frames(response.text)
+        board = next(data for name, data in events if name == "board.set")["card"]
+        assert next(data for name, data in events if name == "turn.stored")["exercise_ids"] == [board["exercise_id"]]
+        seance = (await client.get(f"/api/courses/{COURSE_ID}/chapters/{CHAPTER_ID}/seance")).json()["seance"]
+        assert seance["section_id"] == "suites"
+        assert next(e for e in seance["entries"] if e["name"] == "display_board")["arguments"]["card"]["eligible"] is True
+
+
+async def test_failed_store_never_announces_presentation(make_client, monkeypatch, caplog):
+    client, _ = make_client(_script())
+    async with client:
+        _key_pack(client.app)
+        def fail(*args, **kwargs):
+            raise RuntimeError("secret_answer_and_key_in_database_error")
+        monkeypatch.setattr(client.app.state.repos.conversations, "store_seance", fail)
+        response = await client.post("/api/chat", json={**LESSON, "message": None})
+        names = [name for name, _ in sse_frames(response.text)]
+        assert "board.set" in names and "error" in names and "turn.stored" not in names
+        assert all("secret_answer_and_key_in_database_error" not in repr(record.__dict__)
+                   for record in caplog.records)
+
+
+async def test_revision_turn_binds_and_restores_card(make_client):
+    card = {"kind": "exercise", "title": "Exercice", "statement": "Inventé",
+            "check": {"exercise": "6.1.1"}}
+    client, _ = make_client(FakeLLM([[tool_call("display_board", {"card": card})], [Completed()]]))
+    async with client:
+        _key_pack(client.app)
+        url = f"/api/courses/{COURSE_ID}/revision"
+        revision = (await client.post(url, json={"chapter_ids": [CHAPTER_ID]})).json()["revision"]
+        response = await client.post("/api/revision/turn", json={"course_id": COURSE_ID,
+            "revision_id": revision["id"], "message": None})
+        events = sse_frames(response.text)
+        board = next(data for name, data in events if name == "board.set")["card"]
+        assert next(data for name, data in events if name == "turn.stored")["exercise_ids"] == [board["exercise_id"]]
+        entries = (await client.get(url)).json()["revision"]["entries"]
+        assert entries[0]["arguments"]["card"]["eligible"] is True
+
+
+async def test_revision_capped_by_the_turn_announces_no_eligible_ids(make_client):
+    card = {"kind": "exercise", "title": "Exercice", "statement": "Inventé",
+            "check": {"exercise": "6.1.1"}}
+    client, _ = make_client(FakeLLM([[tool_call("display_board", {"card": card})], [Completed()]]),
+                            discussion_max_entries=1)
+    async with client:
+        _key_pack(client.app)
+        url = f"/api/courses/{COURSE_ID}/revision"
+        revision = (await client.post(url, json={"chapter_ids": [CHAPTER_ID]})).json()["revision"]
+        response = await client.post("/api/revision/turn", json={"course_id": COURSE_ID,
+            "revision_id": revision["id"], "message": None})
+        events = sse_frames(response.text)
+        assert any(name == "board.set" and data["card"].get("exercise_id") for name, data in events)
+        assert next(data for name, data in events if name == "turn.stored")["exercise_ids"] == []
+
+
+async def test_section_summary_is_not_logged(make_client, caplog):
+    secret = "answer_or_material_must_not_be_logged"
+    llm = FakeLLM([[tool_call("start_section", {"section_id": "suites"}),
+                    tool_call("complete_section", {"section_id": "suites", "summary": secret})],
+                   [Completed()]])
+    client, _ = make_client(llm)
+    with caplog.at_level("INFO"):
+        async with client:
+            response = await client.post("/api/chat", json={**LESSON, "message": None})
+    assert response.status_code == 200
+    assert all(secret not in repr(record.__dict__) for record in caplog.records)
+
+
+async def test_report_cannot_create_or_replay_a_forged_presentation(make_client):
+    from sqlalchemy import func, select
+    from app.db.models import ExercisePresentationRow
+
+    client, _ = make_client(FakeLLM([]))
+    card = {"kind": "exercise", "title": "Exercice", "statement": "Calcule.",
+            "exercise_id": "f" * 32, "status": "agrees", "eligible": True}
+    async with client:
+        response = await client.post("/api/seance/report", json={**LESSON, "entries": [
+            {"kind": "tool", "name": "display_board", "arguments": {"card": card}}]})
+        assert response.status_code == 204
+        restored = (await client.get(f"/api/courses/{COURSE_ID}/chapters/{CHAPTER_ID}/seance")).json()
+        saved = restored["seance"]["entries"][0]["arguments"]["card"]
+        assert not {"exercise_id", "status", "eligible"} & saved.keys()
+        with client.app.state.repos.chapters._factory() as session:
+            assert session.scalar(select(func.count()).select_from(ExercisePresentationRow)) == 0

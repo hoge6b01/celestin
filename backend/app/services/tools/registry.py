@@ -406,6 +406,15 @@ def shown(entry: ToolEntry, mode: Mode, view: StoredView = StoredView()) -> Show
 def checked(entry: ToolEntry, view: StoredView) -> ToolEntry | None:
     """A reported call as it will be stored, or None when its tool refuses it (spec 018 D10).
     `view` holds the chapter's curriculum and the progress the report is stored against."""
+    if entry.name == "display_board":
+        from app.domain.board import read_card
+        from pydantic import ValidationError
+
+        try:
+            card = read_card(entry.arguments.get("card")).model_dump(mode="json", exclude_unset=True)
+        except ValidationError:
+            return None
+        entry = entry.model_copy(update={"arguments": {**entry.arguments, "card": card}})
     tool = _TOOLS.get(entry.name)
     if tool is None or tool.check is None:
         return entry

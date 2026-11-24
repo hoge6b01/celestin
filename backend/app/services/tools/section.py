@@ -100,6 +100,7 @@ def start_section(args: StartSectionArgs, ctx: TurnContext) -> SectionStarted:
         # Any section, in any order (019 D1); a skipped one leaves `skipped` (D2), and
         # the section that was active is simply no longer (D4).
         ctx.commit(ctx.progress.with_active(section.id))
+    ctx.presentation_section = section.id
     return SectionStarted(
         section=section,
         review=review,

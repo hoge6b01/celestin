@@ -335,6 +335,8 @@ def load_context(
         language=chapter.language,
         earlier_cards=earlier_cards,
         skipped=list(progress.skipped),
+        keys=chapter.keys,
+        content_version=chapter.version,
     )
 
 

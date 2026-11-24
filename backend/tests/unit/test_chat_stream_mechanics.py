@@ -130,6 +130,30 @@ async def test_a_completed_turn_is_stored_once_with_what_it_produced() -> None:
     assert [type(e).__name__ for e in hooks.completed[0]] == ["TurnStart"]
 
 
+async def test_turn_stored_is_sent_only_after_successful_store():
+    from app.api.schemas.events import TurnEnd
+
+    class Tutor:
+        async def run_turn(self, items, ctx):
+            yield TurnStart(turn_id="t")
+            yield TurnEnd(reason="end")
+
+    async def success(produced, end):
+        return ["a" * 32]
+
+    frames = [f async for f in sse_module.stream_turn(Tutor(), [], None, _Request(), success)]
+    assert [f.splitlines()[0] for f in frames] == ["event: turn.start", "event: turn.stored", "event: turn.end"]
+    assert '"exercise_ids":["' + "a" * 32 + '"]' in frames[1]
+    assert '"message_id":null' in frames[1]
+
+    async def failure(produced, end):
+        raise RuntimeError("store failed")
+
+    frames = [f async for f in sse_module.stream_turn(Tutor(), [], None, _Request(), failure)]
+    assert not any(frame.startswith("event: turn.stored") for frame in frames)
+    assert frames[-1].startswith("event: turn.end")
+
+
 async def test_a_failed_turn_stores_nothing() -> None:
     class _Tutor:
         async def run_turn(self, items: list[Any], ctx: Any) -> AsyncIterator[Any]:

@@ -42,6 +42,8 @@ from app.api.schemas.chat import Entry, LearnerEntry, ToolEntry, TutorEntry
 from app.config import Settings
 from app.db.repositories import ConversationRecord, Repositories, SeanceSegment, StoredSeance
 from app.domain.chapter import LessonChapter
+from app.domain.board import clean_card
+from app.domain.answers.presentations import PendingPresentation
 from app.domain.errors import ConversationBusy, SeanceBusy, SeanceFull, SeanceReportInvalid, SeanceStarted
 from app.domain.mode import ChapterMode
 from app.domain.progress import Progress
@@ -178,7 +180,7 @@ def earlier_cards(
         for row in repos.conversations.seances_by_id(user_id, list(ids)):
             entries = conversations.stored_entries(row)
             if not _opened_as_review(row.section_id, entries):
-                found.extend(card for entry in entries if (card := conversations.card_of(entry)) is not None)
+                found.extend(clean_card(card) for entry in entries if (card := conversations.card_of(entry)) is not None)
         cached = tuple(found)
         _EARLIER_CARDS.put(ids, cached)
     return list(cached)
@@ -322,7 +324,8 @@ class SeanceService:
             added=added,
         )
 
-    def store(self, turn: SeanceTurn, entries: list[Entry]) -> list[StoredSeance]:
+    def store(self, turn: SeanceTurn, entries: list[Entry],
+              presentations: tuple[PendingPresentation, ...] = ()) -> list[StoredSeance]:
         """One write, after the turn ended or was reported (D3, D7), cut by the split rule."""
         if not entries:
             return []
@@ -335,6 +338,7 @@ class SeanceService:
                 live_id=turn.live_id,
                 expected_count=turn.expected_count,
                 segments=segments,
+                presentations=presentations,
             )
         except Exception as exc:
             # The turn reached the learner but is lost to the store: logged by name, never by content.
@@ -439,7 +443,7 @@ class SeanceService:
                     if entry.text.strip():
                         items.append(NotebookItem(kind=entry.kind, text=entry.text))
                 elif (card := conversations.card_of(entry)) is not None:
-                    items.append(NotebookItem(kind="card", card=card))
+                    items.append(NotebookItem(kind="card", card=clean_card(card)))
         sections = [
             NotebookSection(section_id=section.id, items=by_section[section.id])
             for section in chapter.curriculum.sections

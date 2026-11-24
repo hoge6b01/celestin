@@ -43,12 +43,14 @@ from app.db.models import (
     ChapterRow,
     ConversationRow,
     CourseRow,
+    ExercisePresentationRow,
     ProgressRow,
     RevisionResultRow,
     SessionRow,
     UserRow,
 )
 from app.domain.chapter import ChapterRecord, CourseRecord, CourseWithChapters, OwnedChapter, RunUsage
+from app.domain.answers.presentations import PendingPresentation
 from app.domain.content import ValidContent
 from app.domain.errors import (
     AuthoringRunning,
@@ -1330,6 +1332,38 @@ class StoredSeance:
     card_count: int
 
 
+def _presentation_ids(entries: list[dict[str, Any]]) -> set[str]:
+    ids = set()
+    for entry in entries:
+        if entry.get("kind") == "tool" and entry.get("name") == "display_board":
+            card = (entry.get("arguments") or {}).get("card") or {}
+            if isinstance(card, dict) and isinstance(card.get("exercise_id"), str):
+                ids.add(card["exercise_id"])
+    return ids
+
+
+def _add_presentations(s: Session, row: ConversationRow, presentations: Sequence[PendingPresentation],
+                       entries: list[dict[str, Any]], now: datetime) -> set[str]:
+    ids = _presentation_ids(entries)
+    added = set()
+    for presentation in presentations:
+        if presentation.id not in ids:
+            continue
+        if (presentation.id in added or (row.mode == "parcours" and
+            (row.chapter_id != presentation.chapter_id or row.section_id != presentation.section_id
+             or row.content_version != presentation.content_version)) or
+            (row.mode == "revision" and row.course_id != presentation.course_id)):
+            raise ValueError("invalid presentation association")
+        s.add(ExercisePresentationRow(
+            id=presentation.id, user_id=row.user_id, course_id=presentation.course_id,
+            chapter_id=presentation.chapter_id, section_id=presentation.section_id,
+            mode=row.mode, content_version=presentation.content_version, conversation_id=row.id,
+            binding=presentation.binding, status=presentation.status, created_at=now,
+        ))
+        added.add(presentation.id)
+    return added
+
+
 # A row is one mode's transcript (`domain/mode.py`).
 ConversationMode = Mode
 
@@ -1354,6 +1388,42 @@ class ConversationRepository(_Repo):
         with self._factory() as s:
             row = s.scalar(select(ConversationRow).where(*where, ConversationRow.state == "live"))
             return _conversation(row) if row else None
+
+    def presentation_eligibility(self, user_id: str, ids: Sequence[str]) -> dict[str, tuple[bool, str | None]]:
+        """Resolve ids for their owner against current content and the live conversation."""
+        if not ids:
+            return {}
+        with self._factory() as s:
+            rows = s.scalars(select(ExercisePresentationRow).where(
+                ExercisePresentationRow.user_id == user_id, ExercisePresentationRow.id.in_(ids))).all()
+            results = {}
+            for item in rows:
+                chapter = s.get(ChapterRow, item.chapter_id)
+                if chapter is None or chapter.content_version != item.content_version:
+                    results[item.id] = (False, "content_changed")
+                    continue
+                if item.conversation_id is None:
+                    results[item.id] = (False, "reset")
+                    continue
+                if item.mode == "parcours":
+                    live = s.scalar(select(ConversationRow).where(
+                        ConversationRow.user_id == user_id, ConversationRow.chapter_id == item.chapter_id,
+                        ConversationRow.mode == "parcours", ConversationRow.state == "live"))
+                    eligible = bool(live and live.content_version == item.content_version and
+                                    live.section_id == item.section_id)
+                    results[item.id] = (eligible, None if eligible else "section_changed")
+                else:
+                    live = s.get(ConversationRow, item.conversation_id)
+                    eligible = bool(live and live.user_id == user_id and live.course_id == item.course_id and
+                                    live.mode == "revision" and live.state == "live" and live.scope)
+                    if eligible:
+                        for scope in live.scope or []:
+                            scoped = s.get(ChapterRow, scope.get("chapter_id"))
+                            if scoped is None or scoped.content_version != scope.get("content_version"):
+                                eligible = False
+                                break
+                    results[item.id] = (eligible, None if eligible else "revision_closed")
+            return results
 
     def _get(self, conversation_id: str, where: tuple[ColumnElement[bool], ...]) -> ConversationRecord | None:
         with self._factory() as s:
@@ -1427,6 +1497,7 @@ class ConversationRepository(_Repo):
         max_chars: int,
         cards: int = 0,
         results: Sequence[NewResult] = (),
+        presentations: Sequence[PendingPresentation] = (),
     ) -> ConversationRecord:
         """One transaction, so a turn lands whole or not at all (007 NFR 4.4.1).
 
@@ -1443,6 +1514,11 @@ class ConversationRepository(_Repo):
             if row is None or row.entry_count != expected_count:
                 raise ConversationBusy()
             _extend(row, entries, cards, now)
+            if presentations:
+                if row.mode != "revision" or row.state != "live":
+                    raise ConversationBusy()
+                if _add_presentations(s, row, presentations, entries, now) != {p.id for p in presentations}:
+                    raise ValueError("presentation has no stored card")
             for result in results:  # inserted in order: the latest per section is the last one written
                 s.add(
                     RevisionResultRow(
@@ -1505,6 +1581,7 @@ class ConversationRepository(_Repo):
         live_id: str | None,
         expected_count: int,
         segments: list[SeanceSegment],
+        presentations: Sequence[PendingPresentation] = (),
     ) -> list[StoredSeance]:
         """A parcours turn, cut by the split rule, in one transaction (spec 018 D3).
 
@@ -1518,6 +1595,7 @@ class ConversationRepository(_Repo):
         next row with its synthetic start."""
         now = utcnow()
         stored: list[StoredSeance] = []
+        added: set[str] = set()
         try:
             with self._factory() as s:
                 for index, segment in enumerate(segments):
@@ -1537,9 +1615,15 @@ class ConversationRepository(_Repo):
                         row.closed_reason = segment.closed_reason
                     # The closed row must be closed in the database before the next live one is inserted.
                     s.flush()
+                    segment_added = _add_presentations(s, row, presentations, segment.entries, now)
+                    if added & segment_added:
+                        raise ValueError("presentation belongs to more than one segment")
+                    added.update(segment_added)
                     stored.append(
                         StoredSeance(row.id, row.section_id, row.closed_reason, row.entry_count, row.card_count)
                     )
+                if added != {p.id for p in presentations}:
+                    raise ValueError("presentation has no stored card")
                 s.commit()
         except IntegrityError:
             raise ConversationBusy() from None
