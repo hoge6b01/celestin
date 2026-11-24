@@ -938,5 +938,7 @@
   "usage_status_truncated": "Tronqué",
   "usage_loading": "Chargement…",
   "usage_period_invalid": "La date de fin précède la date de début : la période n'a pas de fin.",
-  "usage_status_cancelled": "Interrompu"
+  "usage_status_cancelled": "Interrompu",
+  "content_key_checkable": "vérifiable",
+  "content_key_review": "solution à vérifier"
 }

@@ -68,6 +68,7 @@ class PackIndex:
     exercises: frozenset[str]
     # Numbered items under the template's last section, « Points à vérifier ».
     to_verify: int = 0
+    keys: frozenset[str] = frozenset()
 
 
 # « Chapitre 3 : les suites », « Chap. II - … », « 4) … »: the student's material numbers
@@ -332,9 +333,14 @@ def index_pack(
             "pack.exercise_required",
         )
 
+    from app.domain.answers.keys import pack_keys
+    keys, key_issues = pack_keys(markdown, template.language, template.exercises_section)
+    issues.extend(key_issues)
+
     if issues:
         return None, issues[:MAX_ISSUES]
     return (
-        PackIndex(title=title, sections=frozenset(sections), exercises=frozenset(exercises), to_verify=to_verify),
+        PackIndex(title=title, sections=frozenset(sections), exercises=frozenset(exercises), to_verify=to_verify,
+                  keys=frozenset(keys)),
         [],
     )

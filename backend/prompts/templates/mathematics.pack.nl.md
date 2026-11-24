@@ -64,6 +64,8 @@ zeggen. -->
 
 ## 6. Typische oefeningen
 
+<!-- Kopieer voor elke bruikbare oplossing uit het materiaal een sleutelregel zonder een oplossing te berekenen. Eén sleutel per deelvraag of benoemd onderdeel. Voorbeelden: **Sleutel:** number 374; **Sleutel a):** set {2; 3} | solve x^2-5x+6=0; **Sleutel:** choice B of A B C D. Facultatief: round <d>, ±<t>, form <vorm>; taak: solve <relatie> of eval <uitdrukking> at <variabele> = <waarde>. Geen sleutel bij ontbrekende of onzekere oplossing of wanneer een figuur of meting nodig is. -->
+
 <!-- Groepeer de oefeningen van het materiaal per thema: “### 6.1 <Thema>”, “### 6.2 …”.
 Elke oefening heeft een eigen titel van niveau 4 met haar code:
 “#### 6.1.1”, “#### 6.1.2”…, gevolgd door:

@@ -39,6 +39,7 @@ from app.api.schemas.courses import (
     CreateCourseRequest,
     CurriculumFullDTO,
     Limits,
+    PackKeyStatus,
     RenameCourseRequest,
     SaveCurriculumRequest,
     SavePackRequest,
@@ -405,9 +406,12 @@ async def chapter_view(
     return await run_in_threadpool(_view, user, course_id, chapter_id, repos, curricula)
 
 
-def _content(owned: OwnedChapter, has_progress: bool, locale: Locale) -> ChapterContent:
+def _content(owned: OwnedChapter, has_progress: bool, locale: Locale, cache: CurriculumCache) -> ChapterContent:
     chapter = owned.chapter
     curriculum = None
+    keys = (cache.get_keys(chapter.id, chapter.content_version, chapter.pack, owned.course.language,
+                           cache.exercises_section(owned.course.subject, owned.course.language))
+            if chapter.pack else {})
     if chapter.curriculum is not None:
         sections = chapter.curriculum.get("sections", [])
         curriculum = CurriculumFullDTO(
@@ -431,20 +435,23 @@ def _content(owned: OwnedChapter, has_progress: bool, locale: Locale) -> Chapter
         authoring_state=chapter.authoring_state,
         authoring_message=authoring_message(chapter, locale),
         has_progress=has_progress,
+        keys=[PackKeyStatus(ref=ref, status=key.status) for ref, key in keys.items()],
     )
 
 
-def _load_content(user: User, course_id: str, chapter_id: str, repos: Repositories) -> ChapterContent:
+def _load_content(user: User, course_id: str, chapter_id: str, repos: Repositories,
+                  cache: CurriculumCache) -> ChapterContent:
     owned = owned_chapter(user, course_id, chapter_id, repos, source=True)
-    return _content(owned, repos.progress.load(user.id, chapter_id) is not None, user.locale)
+    return _content(owned, repos.progress.load(user.id, chapter_id) is not None, user.locale, cache)
 
 
 @router.get("/courses/{course_id}/chapters/{chapter_id}/content", response_model=ChapterContent)
 async def chapter_content(
-    course_id: str, chapter_id: str, user: StudentDep, repos: ReposDep, response: Response
+    course_id: str, chapter_id: str, user: StudentDep, repos: ReposDep, response: Response,
+    curricula: CurriculumCacheDep,
 ) -> ChapterContent:
     response.headers["Cache-Control"] = "no-store"
-    return await run_in_threadpool(_load_content, user, course_id, chapter_id, repos)
+    return await run_in_threadpool(_load_content, user, course_id, chapter_id, repos, curricula)
 
 
 def _save(
@@ -456,6 +463,7 @@ def _save(
     repos: Repositories,
     prompts: PromptLibrary,
     settings: Settings,
+    cache: CurriculumCache,
     *,
     pack: str | None = None,
     curriculum: dict | None = None,
@@ -492,28 +500,28 @@ def _save(
             "progress_reset": had_progress,
         },
     )
-    return _content(OwnedChapter(owned.course, adopted), False, user.locale)
+    return _content(OwnedChapter(owned.course, adopted), False, user.locale, cache)
 
 
 @router.put("/courses/{course_id}/chapters/{chapter_id}/pack", response_model=ChapterContent)
 async def save_pack(
     course_id: str, chapter_id: str, payload: SavePackRequest, user: StudentDep, repos: ReposDep,
-    prompts: PromptsDep, settings: SettingsDep,
+    prompts: PromptsDep, settings: SettingsDep, curricula: CurriculumCacheDep,
 ) -> ChapterContent:
     return await run_in_threadpool(
-        lambda: _save(user, course_id, chapter_id, payload.version, "pack", repos, prompts, settings, pack=payload.pack)
+        lambda: _save(user, course_id, chapter_id, payload.version, "pack", repos, prompts, settings, curricula, pack=payload.pack)
     )
 
 
 @router.put("/courses/{course_id}/chapters/{chapter_id}/curriculum", response_model=ChapterContent)
 async def save_curriculum(
     course_id: str, chapter_id: str, payload: SaveCurriculumRequest, user: StudentDep, repos: ReposDep,
-    prompts: PromptsDep, settings: SettingsDep,
+    prompts: PromptsDep, settings: SettingsDep, curricula: CurriculumCacheDep,
 ) -> ChapterContent:
     curriculum = payload.curriculum.model_dump()
     return await run_in_threadpool(
         lambda: _save(
-            user, course_id, chapter_id, payload.version, "curriculum", repos, prompts, settings, curriculum=curriculum
+            user, course_id, chapter_id, payload.version, "curriculum", repos, prompts, settings, curricula, curriculum=curriculum
         )
     )
 

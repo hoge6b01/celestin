@@ -240,7 +240,8 @@ def _check(key: object, answer: str, language: CourseLanguage, basis: Basis) -> 
             if not isinstance(key.function, GuardedRational):
                 return Checked("undecided", "expression", basis, reason="expression_class")
             try:
-                parsed = parse_rational(answer, language, key.variable)
+                label = rf"^\s*(?:[fg]\(\s*{re.escape(key.variable)}\s*\)|y)\s*=\s*"
+                parsed = parse_rational(re.sub(label, "", answer, count=1), language, key.variable)
                 if not domains_equal(key.function, parsed):
                     return Checked("undecided", "expression", basis, reason="domain")
                 if not values_equal(key.function, parsed):
@@ -248,7 +249,9 @@ def _check(key: object, answer: str, language: CourseLanguage, basis: Basis) -> 
                 return Checked("form_unchecked" if key.form else "correct", "expression", basis)
             except NotReadable:
                 return Checked("unreadable", "expression", basis)
-            except NotAlgebraic:
+            except NotAlgebraic as error:
+                if str(error) == "variables":
+                    return Checked("unreadable", "expression", basis)
                 return Checked("undecided", "expression", basis, reason="expression_class")
         if isinstance(key, NumberKey):
             return _number(key, answer, language, basis)

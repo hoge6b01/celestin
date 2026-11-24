@@ -24,6 +24,14 @@ from tests.unit.test_pack import maths, template
 
 APP = Path(__file__).resolve().parents[2] / "app"
 
+
+@pytest.mark.parametrize("language", ["fr", "en", "nl", "de"])
+def test_key_issue_is_localised_without_material(language: str) -> None:
+    from app.domain.answers.keys import pack_keys
+    _, issues = pack_keys("## 6. Aufgaben\n### 6.1 Aufgaben\n#### 6.1.1\n**Schlüssel:** number drei\n", "de", 6)
+    rendered = render_issue(issues[0], language)
+    assert rendered["message"] and "drei" not in rendered["message"]
+
 PACK_MUTATIONS = {
     "pack.title_missing": lambda t: t.replace("# Les fonctions du premier degré\n", "", 1),
     "pack.section_missing": lambda t: t.replace("## 5. Vocabulaire", "## 5. Lexique"),

@@ -352,6 +352,8 @@ export type SectionIn = {
 
 export type CurriculumIn = { title: string; sections: SectionIn[] };
 
+export type PackKeyStatus = { ref: string; status: "material" | "agrees" | "needs_review" };
+
 export type SectionFull = SectionIn & { index: number };
 
 /** `GET …/content`: the student's own view of a chapter, everything included. */
@@ -372,6 +374,7 @@ export type ChapterContent = {
   authoring_state: AuthoringState;
   authoring_message: string | null;
   has_progress: boolean;
+  keys?: PackKeyStatus[];
 };
 
 /** Which course and chapter a turn or a voice call belongs to (005). */

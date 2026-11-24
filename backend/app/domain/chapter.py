@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, Literal
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.domain.answers.keys import PackKey
 
 from app.domain.curriculum import Curriculum
 from app.domain.language import DEFAULT_COURSE_LANGUAGE, CourseLanguage
@@ -32,6 +37,7 @@ class LessonChapter:
     version: int = 0
     # The course's language: the model path takes it beside the subject (spec 011).
     language: CourseLanguage = DEFAULT_COURSE_LANGUAGE
+    keys: Mapping[str, PackKey] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

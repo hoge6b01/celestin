@@ -72,31 +72,31 @@ tasks. **Verify:** `uv run pytest tests/unit/test_algebra.py tests/unit/test_var
   excluded root, `x^n = c` exact/approximate, inequalities with exact sign tests, statements per
   language).
 
-## Phase 3 — Keys in the pack and authoring
+## Phase 3 — Keys in the pack and authoring (complete)
 
 **Goal:** packs carry validated key lines; the agent writes them; the pack view shows which
 exercises are checkable. **Verify:** in the pack editor of a German chapter add
 `**Schlüssel:** number 374` under an exercise → saved; `**Schlüssel:** number drei` → 422 with a
 German message; the pack view shows « prüfbar ».
 
-- [ ] 3.1 `domain/answers/keys.py`: line grammar (design 3.8), `KEY_LABEL`, `ANSWER_LABEL`,
+- [x] 3.1 `domain/answers/keys.py`: line grammar (design 3.8), `KEY_LABEL`, `ANSWER_LABEL`,
   `MEASURE_WORDS` per language, `pack_keys`, `exercise_statement` (stem + one sub-item, never an
   answer or key line, `None` on figure marks or measuring operators). Tests: `test_pack_keys.py`
   per language.
-- [ ] 3.2 Task recomputation → `agrees` / `needs_review` / inconclusive (= `material`). Tests in
+- [x] 3.2 Task recomputation → `agrees` / `needs_review` / inconclusive (= `material`). Tests in
   `test_pack_keys.py`.
-- [ ] 3.3 `index_pack` returns key issues (`pack.key_*` codes, catalog in four languages,
+- [x] 3.3 `index_pack` returns key issues (`pack.key_*` codes, catalog in four languages,
   `render_issue`); `PackIndex.keys`. Tests: `test_pack.py`, `test_issue_messages.py`.
-- [ ] 3.4 `CurriculumCache`: `LessonChapter.keys`, `RevisionChapter.keys` per (chapter, content
+- [x] 3.4 `CurriculumCache`: `LessonChapter.keys`, `RevisionChapter.keys` per (chapter, content
   version). `GET …/pack` gains `keys: [{ref, status}]`. Tests: cache and route tests.
-- [ ] 3.5 Templates (4 subjects × 4 languages) and `prompts/authoring/pack.<lang>.md`: key rule,
+- [x] 3.5 Templates (4 subjects × 4 languages) and `prompts/authoring/pack.<lang>.md`: key rule,
   rules only as requirements §1.3, tasks in two forms, textbook references, appendix solutions,
   answer pools, figure marks, explicit review labels kept. Tests: `test_prompt_files_languages`
   skeleton parity; authoring prompt pins regenerated.
-- [ ] 3.6 Runner: left-over key issues → drop lines + `DROPPED_KEY[lang]` §7 item; `authoring_stage`
+- [x] 3.6 Runner: left-over key issues → drop lines + `DROPPED_KEY[lang]` §7 item; `authoring_stage`
   logs `keys`, `keys_dropped`, `keys_needs_review`. Tests: fake completion with good, bad,
   unrepairable and disagreeing keys.
-- [ ] 3.7 Frontend pack view: « prüfbar » / « Lösung prüfen » badges from `keys`; catalog keys.
+- [x] 3.7 Frontend pack view: « prüfbar » / « Lösung prüfen » badges from `keys`; catalog keys.
   Test: component test per state.
 
 ## Phase 4 — Bound cards, presentations and `turn.stored`
@@ -197,6 +197,22 @@ and a variant in the card, and sees verdicts with their source.
 ## Deviations
 
 Recorded here during implementation and reported to the owner at the end.
+
+- Phase 3, design §3.8: statement cuts also stop before a procedure/method line, because it can
+  expose a calculation; named parts retain their enclosing subquestion's statement. A unit-bearing
+  key with a unit-free computed task stays `material`, since dimensional agreement is unproven.
+- Phase 3, owner-approved safety addition: statement cuts recognize answer, method and key labels
+  in common Markdown forms, including additional answer labels in all four languages; a label
+  remaining inside the cut makes the statement unavailable. Keys outside the exercise section
+  are ignored as possible legends, and bulleted key lines are handled consistently.
+- Phase 3, design §3.14: key status metadata is added to the existing chapter `/content` read
+  endpoint instead of introducing a separate pack-read route; it contains no checking data.
+- Phase 3, design §3.8: `pack.key_figure` explicitly reports a key on an exercise requiring a
+  figure or measurement; this is conservatively checked for the whole exercise.
+- Phase 3, owner-approved follow-up: expression answers accept `f(x) =`, `g(x) =`, or `y =`;
+  unknown names are unreadable. Even quartics are additionally solved via `u = x²` when the
+  resulting `u` values are rational. French rounding to tens, hundreds and thousands uses the
+  corresponding named place.
 
 - Phase 2, owner-approved design addition: word answers and keys ignore one leading article in
   the course language and trailing sentence punctuation before comparison.

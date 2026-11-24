@@ -131,7 +131,7 @@ def create_app(
     # stops naming the file, rather than on the first learner message.
     app.state.prompts = PromptLibrary(settings.prompts_dir)
     app.state.prompts.check()
-    app.state.curricula = CurriculumCache()
+    app.state.curricula = CurriculumCache(prompts=app.state.prompts)
     # The AI clients live behind the hub, whose configuration can change at runtime (specs 013, 014): the
     # state holds its proxies, so nothing below captures a client that a new configuration would orphan.
     # Every client the hub builds records its calls into the usage ledger (spec 015).

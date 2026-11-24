@@ -5,6 +5,15 @@ import pytest
 from app.domain.errors import PromptInvalid
 from app.domain.pack import chapter_title, index_pack, parse_template
 
+
+def test_key_issues_are_validated_with_pack():
+    pack = maths().replace("#### 6.1.1\n", "#### 6.1.1\n**Clé:** number 374\n", 1)
+    index, issues = index_pack(pack, template("mathematics"))
+    assert not issues and index.keys == frozenset({"6.1.1"})
+    invalid = pack.replace("number 374", "number trois")
+    index, issues = index_pack(invalid, template("mathematics"))
+    assert index is None and any(issue.code == "pack.key_unreadable" for issue in issues)
+
 BACKEND = Path(__file__).resolve().parents[2]
 TEMPLATES = BACKEND / "prompts" / "templates"
 PACKS = Path(__file__).resolve().parents[1] / "fixtures" / "packs"

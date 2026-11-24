@@ -39,6 +39,7 @@ SPECIAL_KEYS = {
     "infinite": IntervalKey((Interval(Bound(None, False), Bound(F(3), False)), Interval(Bound(F(4), False), Bound(None, False)))),
     "truth": ChoiceKey("true", ("true", "false")),
     "expression": ExpressionKey(parse_rational("(x²-1)/(x-1)", "de"), "x"),
+    "linear_expression": ExpressionKey(parse_rational("2x+2", "de"), "x"),
     "rounded_root": NumberKey(Quantity(Surd(F(0), F(1), 2), 2, None, "√2"), Rule("round", round=2)),
     "integer": NumberKey(Quantity(F(374), 0, None, "374")),
     "grouped": NumberKey(Quantity(F(12500), 0, None, "12500")),

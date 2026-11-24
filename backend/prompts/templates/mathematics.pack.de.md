@@ -64,6 +64,8 @@ Synonyme, die der Kurs nicht verwendet, nur wenn das Material erlaubt, das zu sa
 
 ## 6. Typische Aufgaben
 
+<!-- Kopiere für jede verwendbare Lösung aus dem Material eine Schlüsselzeile, ohne eine Lösung zu berechnen. Ein Schlüssel je Teilaufgabe oder benanntem Teil. Beispiele: **Schlüssel:** number 374; **Schlüssel a):** set {2; 3} | solve x^2-5x+6=0; **Schlüssel:** choice B of A B C D. Optional: round <d>, ±<t>, form <Form>; Aufgabe: solve <Relation> oder eval <Term> at <Variable> = <Wert>. Kein Schlüssel bei fehlender oder unsicherer Lösung und wenn eine Abbildung oder Messung nötig ist. -->
+
 <!-- Gruppiere die Aufgaben des Materials nach Thema: „### 6.1 <Thema>“, „### 6.2 …“.
 Jede Aufgabe hat eine eigene Überschrift der Ebene 4 mit ihrer Kennung:
 „#### 6.1.1“, „#### 6.1.2“…, gefolgt von:

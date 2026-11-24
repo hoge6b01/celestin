@@ -129,6 +129,31 @@ async def test_the_french_course_refuses_a_german_pack(client: AsyncClient) -> N
 # --- the tutor ------------------------------------------------------------------------------------------------
 
 
+async def test_german_pack_key_save_and_refusal(make_client) -> None:
+    llm = FakeLLM([])
+    client, _ = make_client(llm, language="de", locale="de")
+    url = f"/api/courses/{client.course_id}/chapters/{client.chapter_id}"
+    async with client:
+        content = (await client.get(f"{url}/content")).json()
+        pack = content["pack"].replace("#### 6.1.1\n", "#### 6.1.1\n**Schlüssel:** number 374\n", 1)
+        saved = await client.put(f"{url}/pack", json={"version": content["version"], "pack": pack})
+        assert saved.status_code == 200
+        assert saved.json()["keys"] == [{"ref": "6.1.1", "status": "material"}]
+        invalid = pack.replace("number 374", "number drei")
+        refused = await client.put(f"{url}/pack", json={"version": saved.json()["version"], "pack": invalid})
+        assert refused.status_code == 422
+        assert "nicht lesbar" in refused.json()["issues"][0]["message"]
+        assert (await client.get(f"{url}/content")).json()["keys"] == [{"ref": "6.1.1", "status": "material"}]
+        from app.services.chapters import CurriculumCache
+        from app.services.revision import RevisionService
+        repos = client.app.state.repos
+        course = repos.courses.get_owned(client.user["id"], client.course_id)
+        service = RevisionService(repos, client.app.state.settings, CurriculumCache())
+        conversation, _ = service.start(client.user["id"], course, [client.chapter_id])
+        revision = service.open_revision(client.user["id"], course, conversation.id)
+        assert revision.scope.chapters[0].keys["6.1.1"].key.quantity.value == 374
+
+
 async def test_a_german_turn_is_built_from_the_german_prompt_files(make_client) -> None:
     llm = FakeLLM([[TextDelta("Hallo!"), Completed(usage={"input_tokens": 9})]])
     client, _ = make_client(llm, language="de")

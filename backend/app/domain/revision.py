@@ -11,7 +11,10 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Literal, get_args
+from typing import TYPE_CHECKING, Literal, get_args
+
+if TYPE_CHECKING:
+    from app.domain.answers.keys import PackKey
 
 from app.domain.curriculum import Curriculum
 from app.domain.progress import Progress
@@ -44,6 +47,7 @@ class RevisionChapter:
     pack: str
     curriculum: Curriculum
     progress: Progress = field(default_factory=Progress)
+    keys: Mapping[str, PackKey] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

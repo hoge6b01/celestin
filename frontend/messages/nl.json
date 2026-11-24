@@ -938,5 +938,7 @@
   "usage_status_truncated": "Afgekapt",
   "usage_loading": "Wordt geladen…",
   "usage_period_invalid": "De einddatum ligt voor de begindatum: de periode heeft geen einde.",
-  "usage_status_cancelled": "Onderbroken"
+  "usage_status_cancelled": "Onderbroken",
+  "content_key_checkable": "controleerbaar",
+  "content_key_review": "oplossing nakijken"
 }

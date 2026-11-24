@@ -11,6 +11,9 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { Math } from "@/components/celestin/math";
 import { useCourseLanguage } from "@/lib/course-language";
+import type { PackKeyStatus } from "@/lib/tutor/types";
+import * as m from "@/paraglide/messages";
+import { getLocale } from "@/paraglide/runtime";
 
 function classesOf(node: Element | undefined): string[] {
   const value = node?.properties?.["className"];
@@ -64,11 +67,35 @@ const components: Components = {
   },
 };
 
-export function PackView({ markdown }: { markdown: string }) {
+export function PackView({ markdown, keys = [] }: { markdown: string; keys?: PackKeyStatus[] }) {
   const language = useCourseLanguage();
+  const withKeys: Components = {
+    ...components,
+    h4: ({ children }) => {
+      const id = textOf(children).match(/^(\d+\.\d+\.\d+)\b/)?.[1];
+      const matches = id
+        ? keys.filter((entry) => entry.ref === id || entry.ref.startsWith(`${id} `))
+        : [];
+      return (
+        <h5 className="mt-5 text-base font-semibold">
+          {children}
+          {matches.map((entry) => (
+            <span
+              key={entry.ref}
+              lang={getLocale()}
+              className="ml-2 rounded bg-secondary px-2 py-1 text-xs font-normal"
+            >
+              {entry.ref.slice(id?.length).trim()}{" "}
+              {entry.status === "needs_review" ? m.content_key_review() : m.content_key_checkable()}
+            </span>
+          ))}
+        </h5>
+      );
+    },
+  };
   return (
     <article lang={language} className="text-sm text-foreground">
-      <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} components={components} skipHtml>
+      <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} components={withKeys} skipHtml>
         {markdown}
       </ReactMarkdown>
     </article>

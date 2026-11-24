@@ -99,6 +99,46 @@ async def test_pack_repair_sends_the_issues_and_replays_the_answer():
     assert "§ 5" in second[2]["content"] and "Vocabulaire" in second[2]["content"]
 
 
+async def test_unrepairable_key_is_removed_without_logging_its_content(caplog):
+    broken = PACK.replace("#### 6.1.1\n", "#### 6.1.1\n**Clé:** number secretword\n", 1)
+    a, _ = agent([text(broken), text(broken), data(CURRICULUM)], authoring_max_repairs=1)
+    with caplog.at_level("INFO"):
+        out = await run(a)
+    assert "secretword" not in out.content.pack
+    assert "Une clé non valide a été retirée" in out.content.pack
+    assert "(6.1.1)" in out.content.pack
+    stages = [record for record in caplog.records if record.message == "authoring_stage" and record.stage == "pack"]
+    assert [(s.keys, s.keys_dropped, s.keys_needs_review) for s in stages] == [(0, 0, 0), (0, 1, 0)]
+    assert "secretword" not in caplog.text
+    assert all("secretword" not in repr(record.__dict__) for record in caplog.records)
+
+
+async def test_repaired_key_and_disagreement_are_counted_without_content(caplog):
+    valid = PACK.replace("#### 6.1.1\n", "#### 6.1.1\n**Clé:** number 3 | solve x=2\n", 1)
+    broken = valid.replace("number 3", "number trois")
+    a, _ = agent([text(broken), text(valid), data(CURRICULUM)], authoring_max_repairs=1)
+    with caplog.at_level("INFO"):
+        out = await run(a)
+    assert out.content.index.keys == frozenset({"6.1.1"})
+    stages = [record for record in caplog.records if record.message == "authoring_stage" and record.stage == "pack"]
+    assert [(s.keys, s.keys_dropped, s.keys_needs_review) for s in stages] == [(0, 0, 0), (1, 0, 1)]
+    assert "number 3" not in caplog.text
+    assert all("number 3" not in repr(record.__dict__) for record in caplog.records)
+
+
+async def test_good_key_is_accepted_and_logged_as_counts_only(caplog):
+    valid = PACK.replace("#### 6.1.1\n", "#### 6.1.1\n**Clé:** number 2 | solve x=2\n", 1)
+    a, fake = agent([text(valid), data(CURRICULUM)])
+    with caplog.at_level("INFO"):
+        out = await run(a, "unique_material_for_logging_check")
+    assert out.content.index.keys == frozenset({"6.1.1"}) and len(fake.calls) == 2
+    stages = [record for record in caplog.records if record.message == "authoring_stage" and record.stage == "pack"]
+    assert [(s.keys, s.keys_dropped, s.keys_needs_review) for s in stages] == [(1, 0, 0)]
+    assert "number 2" not in caplog.text and "unique_material_for_logging_check" not in caplog.text
+    assert all("number 2" not in repr(record.__dict__) and "unique_material_for_logging_check" not in repr(record.__dict__)
+               for record in caplog.records)
+
+
 async def test_curriculum_repair_on_a_dangling_reference():
     bad = json.loads(json.dumps(CURRICULUM))
     bad["sections"][1]["exercises"] = ["6.9.9"]

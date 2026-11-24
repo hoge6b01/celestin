@@ -147,6 +147,11 @@ class CurriculumFullDTO(_Model):
     sections: list[SectionFullDTO]
 
 
+class PackKeyStatus(_Model):
+    ref: str
+    status: Literal["material", "agrees", "needs_review"]
+
+
 class ChapterContent(_Model):
     """The student's own view of a chapter: everything, including what the lesson
     view never sends (beats, pools, done-when)."""
@@ -167,6 +172,7 @@ class ChapterContent(_Model):
     authoring_state: AuthoringState
     authoring_message: str | None
     has_progress: bool
+    keys: list[PackKeyStatus] = []
 
 
 class ChapterView(ChapterResponse):

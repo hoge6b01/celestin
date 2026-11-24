@@ -41,6 +41,10 @@ nach der Vorlage unten **neu zu ordnen**, ohne etwas hinzuzufügen.
    das Material in einer anderen Sprache ist, übersetze es nicht: Behalte seine Wörter, wie sie
    sind, und melde unter „Zu prüfende Punkte“, was du nicht entscheiden kannst.
 
+## Antwortschlüssel
+
+Kopiere nur Lösungen, die im Material stehen und sich sicher zuordnen lassen; berechne niemals einen Schlüssel. Bewahre Seiten- und Aufgabennummern in den Überschriften, ordne Lösungen aus dem Anhang ihren Aufgaben zu und übernimm ungeordnete Antwortpools nie als Schlüssel oder Aufgabenstellung. Bewahre Abbildungsmarkierungen und ausdrücklich gekennzeichnete Wiederholungen. Runde oder gib eine Toleranz nur an, wenn das Material sie vorgibt oder die Lösung als Näherung kennzeichnet; „Runde sinnvoll“ genügt nicht. Jede Teilaufgabe oder jeder benannte Teil erhält einen eigenen Schlüssel nach Abschnitt 6; eine optionale Aufgabe hat nur die Form `solve <Relation>` oder `eval <Term> at <Variable> = <Wert>`.
+
 ## Die Antwort
 
 Antworte **nur** mit dem Dokument, in Markdown, ohne einleitenden oder abschließenden Satz und

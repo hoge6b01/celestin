@@ -199,6 +199,32 @@ describe("reading", () => {
 });
 
 describe("the pack editor", () => {
+  it("shows the saved key status beside the exercise", async () => {
+    const pack = "# Kapitel\n\n## 6. Aufgaben\n\n#### 6.1.1\n\nBerechne.\n";
+    const initial = { ...CONTENT, language: "de", pack };
+    const changed = pack + "\n**Schlüssel:** number 374\n";
+    mount(
+      (method, path) =>
+        method === "PUT" && path.endsWith("/pack")
+          ? {
+              body: {
+                ...initial,
+                pack: changed,
+                version: 3,
+                has_progress: false,
+                keys: [{ ref: "6.1.1", status: "material" }],
+              },
+            }
+          : undefined,
+      initial,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Modifier le contenu" }));
+    fireEvent.change(screen.getByLabelText("Contenu du chapitre"), { target: { value: changed } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer le contenu" }));
+    await confirm();
+    expect(await screen.findByText(/vérifiable/)).toBeTruthy();
+  });
+
   it("saves after confirming the progress reset", async () => {
     const { calls } = mount((method, path) =>
       method === "PUT" && path.endsWith("/pack")

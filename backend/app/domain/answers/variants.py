@@ -13,7 +13,7 @@ from app.domain.answers.algebra import (
     quadratic_roots, rational_factors, root_count, gcd, round_exact, round_isolated, round_rational, square_free,
 )
 from app.domain.answers.budget import BudgetExceeded, check_budget, deadline
-from app.domain.answers.exact import add, compare, multiply
+from app.domain.answers.exact import add, compare, multiply, scale, surd
 from app.domain.answers.kinds import UNDEFINED, Bound, Exact, Interval, IntervalKey, NumberKey, PiLinear, Quantity, Rule, SetKey, Surd
 from app.domain.answers.readers import UnsupportedExact, _expression_value, read_number
 from app.domain.expression import ExprError, parse
@@ -52,6 +52,8 @@ _ROUND_PLACE = by_language(fr="Arrondis au multiple de {place} le plus proche.",
                            nl="Rond af op het dichtstbijzijnde veelvoud van {place}.", de="Runde auf das nächste Vielfache von {place}.")
 _TOLERANCE = by_language(fr="Tolérance : ±{value}.", en="Tolerance: ±{value}.",
                          nl="Tolerantie: ±{value}.", de="Toleranz: ±{value}.")
+_ROUND_NAMED = by_language(fr={-1: "Arrondis à la dizaine près.", -2: "Arrondis à la centaine près.",
+                               -3: "Arrondis au millier près."}, en={}, nl={}, de={})
 
 
 def task_statement(task: Evaluate | Solve, rule: Rule, language: CourseLanguage) -> str:
@@ -65,7 +67,7 @@ def task_statement(task: Evaluate | Solve, rule: Rule, language: CourseLanguage)
         elif rule.round == 0:
             statement += " " + _ROUND_INTEGER[language]
         elif rule.round >= -100:
-            statement += " " + _ROUND_PLACE[language].format(place=10 ** -rule.round)
+            statement += " " + _ROUND_NAMED[language].get(rule.round, _ROUND_PLACE[language].format(place=10 ** -rule.round))
     elif rule.mode == "tolerance" and rule.tolerance is not None:
         statement += " " + _TOLERANCE[language].format(value=rule.tolerance)
     return statement
@@ -245,6 +247,12 @@ def _roots(poly: Polynomial, *, pure_power: bool = False) -> list[tuple[Exact | 
     simple = square_free(remainder) if remainder.degree else remainder
     if simple.degree <= 2 and simple.degree > 0:
         known.extend(value for value, _ in quadratic_roots(simple))
+    if poly.degree == 4 and poly.coefficients[1] == poly.coefficients[3] == 0:
+        substitution = Polynomial((poly.coefficients[0], poly.coefficients[2], poly.coefficients[4]))
+        for value, _ in quadratic_roots(substitution):
+            if isinstance(value, Fraction) and value >= 0:
+                root = surd(Fraction(0), Fraction(1, value.denominator), value.numerator * value.denominator)
+                known.extend((scale(root, Fraction(-1)), root))
     roots = []
     for interval in intervals:
         matched: Exact | IsolatedRoot = interval

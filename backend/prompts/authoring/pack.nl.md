@@ -39,6 +39,10 @@ het onderstaande model, zonder er iets aan toe te voegen.
    materiaal in een andere taal te zijn, vertaal het dan niet: behoud zijn woorden zoals
    ze zijn en meld in “Na te kijken punten” wat je niet kunt beslissen.
 
+## Antwoordsleutels
+
+Kopieer alleen oplossingen die in het materiaal staan en zeker aan een oefening toebehoren; bereken nooit een sleutel. Bewaar pagina- en oefeningsverwijzingen in de titels, verbind oplossingen in een bijlage met hun oefening en maak van een ongeordende antwoordlijst nooit een sleutel of opgave. Bewaar figuurmarkeringen en expliciete herhalingslabels. Noteer afronding of tolerantie alleen wanneer het materiaal die voorschrijft of de oplossing als benadering markeert; ‘rond zinvol af’ volstaat niet. Geef elke deelvraag of benoemd onderdeel een eigen sleutel volgens sectie 6; een facultatieve taak is alleen `solve <relatie>` of `eval <uitdrukking> at <variabele> = <waarde>`.
+
 ## Het antwoord
 
 Antwoord **alleen** met het document, in Markdown, zonder inleidende of afsluitende zin en

@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict
 from app.config import Settings
 from app.domain.ai_config import AiConfig, priced
 from app.domain.chapter import RunUsage, Stage, token_counts
+from app.domain.answers.keys import drop_invalid_keys, pack_keys
 from app.domain.content import ValidContent, validate_curriculum
 from app.domain.curriculum import Curriculum
 from app.domain.errors import (
@@ -471,7 +472,19 @@ class AuthoringAgent:
             usage.add_tokens(result.usage)
             pack = normalise_pack(result.text)
             index, issues = index_pack(pack, template, self._settings.pack_max_chars, alternatives)
-            self._log_stage("pack", attempt, issues, result, extra, started)
+            dropped = 0
+            if index is None and attempt == self._settings.authoring_max_repairs + 1:
+                while issues and all(issue.code.startswith("pack.key_") for issue in issues):
+                    pack, count = drop_invalid_keys(pack, language, issues, template.headings[-1][0],
+                                                    template.exercises_section)
+                    if not count:
+                        break
+                    dropped += count
+                    index, issues = index_pack(pack, template, self._settings.pack_max_chars, alternatives)
+            parsed_keys, _ = pack_keys(pack, language, template.exercises_section)
+            stage_extra = {**extra, "keys": len(parsed_keys), "keys_dropped": dropped,
+                           "keys_needs_review": sum(key.status == "needs_review" for key in parsed_keys.values())}
+            self._log_stage("pack", attempt, issues, result, stage_extra, started)
             if index is not None:
                 return pack, index
             convo += [

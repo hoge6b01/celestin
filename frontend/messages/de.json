@@ -938,5 +938,7 @@
   "usage_status_truncated": "Abgeschnitten",
   "usage_loading": "Wird geladen…",
   "usage_period_invalid": "Das Enddatum liegt vor dem Startdatum: Der Zeitraum hat kein Ende.",
-  "usage_status_cancelled": "Unterbrochen"
+  "usage_status_cancelled": "Unterbrochen",
+  "content_key_checkable": "prüfbar",
+  "content_key_review": "Lösung prüfen"
 }

@@ -159,7 +159,7 @@ function ChapterContentPanel({ content }: { content: ChapterContent }) {
                 locked={generating}
               >
                 <div className={`${panel}`}>
-                  <PackView markdown={content.pack} />
+                  <PackView markdown={content.pack} keys={content.keys ?? []} />
                 </div>
               </Readonly>
             ))}

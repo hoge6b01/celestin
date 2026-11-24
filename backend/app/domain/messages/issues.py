@@ -24,21 +24,21 @@ WHERE_WORDS: dict[Locale, tuple[dict[str, str], list[tuple[re.Pattern[str], str]
     "en": (
         {"titre": "title", "chapitre": "chapter", "parcours": "path"},
         [
-            (re.compile(r"^exercice (\S+)$"), r"exercise \1"),
+            (re.compile(r"^exercice (\S+(?: [A-Za-z]\)(?: [A-Za-z])?)?)$"), r"exercise \1"),
             (re.compile(r"^section n°(\d+)$"), r"section no. \1"),
         ],
     ),
     "nl": (
         {"titre": "titel", "chapitre": "hoofdstuk", "parcours": "traject"},
         [
-            (re.compile(r"^exercice (\S+)$"), r"oefening \1"),
+            (re.compile(r"^exercice (\S+(?: [A-Za-z]\)(?: [A-Za-z])?)?)$"), r"oefening \1"),
             (re.compile(r"^section n°(\d+)$"), r"sectie nr. \1"),
         ],
     ),
     "de": (
         {"titre": "Titel", "chapitre": "Kapitel", "parcours": "Lernpfad"},
         [
-            (re.compile(r"^exercice (\S+)$"), r"Aufgabe \1"),
+            (re.compile(r"^exercice (\S+(?: [A-Za-z]\)(?: [A-Za-z])?)?)$"), r"Aufgabe \1"),
             (re.compile(r"^section n°(\d+)$"), r"Abschnitt Nr. \1"),
         ],
     ),

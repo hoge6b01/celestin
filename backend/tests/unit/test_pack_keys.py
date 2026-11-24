@@ -1,0 +1,218 @@
+from fractions import Fraction as F
+
+import pytest
+
+from app.domain.answers.keys import drop_invalid_keys, exercise_statement, pack_keys
+from app.domain.answers.kinds import NumberKey, SetKey
+
+
+@pytest.mark.parametrize("language,label,answer", [
+    ("fr", "Clé", "Réponse"), ("en", "Key", "Answer"),
+    ("nl", "Sleutel", "Antwoord"), ("de", "Schlüssel", "Antwort"),
+])
+def test_keys_and_statement_in_every_language(language, label, answer):
+    pack = f"""# T
+## 6. Exercises
+### 6.1 Topic
+#### 6.1.1
+Calculate 2+2.
+**{answer}:** 4
+**{label}:** number 4
+"""
+    keys, issues = pack_keys(pack, language, 6)
+    assert not issues and isinstance(keys["6.1.1"].key, NumberKey)
+    assert keys["6.1.1"].key.quantity.value == F(4)
+    assert exercise_statement(pack, "6.1.1", language) == "Calculate 2+2."
+
+
+def test_subitems_are_cut_without_siblings_or_solution():
+    pack = """## 6. Aufgaben
+### 6.1 Aufgaben
+#### 6.1.2
+Berechne:
+a) 2+2
+b) 3+3
+**Antwort:** a) 4, b) 6
+**Schlüssel a):** number 4
+**Schlüssel b):** number 6
+"""
+    keys, issues = pack_keys(pack, "de", 6)
+    assert not issues and set(keys) == {"6.1.2 a)", "6.1.2 b)"}
+    assert exercise_statement(pack, "6.1.2 b)", "de") == "Berechne:\nb) 3+3"
+    assert exercise_statement(pack, "6.1.2", "de") is None
+    bad = pack.replace("Schlüssel b)", "Schlüssel z)")
+    _, issues = pack_keys(bad, "de", 6)
+    assert [issue.code for issue in issues] == ["pack.key_unreadable"]
+
+
+def test_issues_fences_and_task_agreement():
+    pack = """## 6. Aufgaben
+### 6.1 Aufgaben
+#### 6.1.2
+Löse x²-5x+6=0.
+**Schlüssel:** set {2; 3} | solve x²-5x+6=0
+```
+**Schlüssel:** number 999
+```
+#### 6.1.3
+Löse x=2.
+**Schlüssel:** number 3 | solve x=2
+#### 6.1.4
+**Schlüssel:** number drei
+"""
+    keys, issues = pack_keys(pack, "de", 6)
+    assert isinstance(keys["6.1.2"].key, SetKey) and keys["6.1.2"].status == "agrees"
+    assert keys["6.1.3"].status == "needs_review"
+    assert [issue.code for issue in issues] == ["pack.key_unreadable"]
+
+
+def test_measurements_figures_and_methods_are_never_bound():
+    for statement in ("Miss die Strecke.", "[[Abbildung erforderlich]]", "[Abbildung: ein Dreieck]", "![diagram](image.png)"):
+        pack = f"#### 6.1.1\n{statement}\n**Antwort:** 4\n"
+        assert exercise_statement(pack, "6.1.1", "de") is None
+    pack = "#### 6.1.1\nBerechne 2+2.\n**Verfahren:** 2+2=4\n**Antwort:** 4\n"
+    assert exercise_statement(pack, "6.1.1", "de") == "Berechne 2+2."
+    assert exercise_statement("#### 6.1.1\nBerechne 2+2.\n", "6.1.1", "de") is None
+    pack = "## 6. Aufgaben\n### 6.1\n#### 6.1.1\nMiss die Strecke.\n**Schlüssel:** number 2\n"
+    keys, issues = pack_keys(pack, "de", 6)
+    assert not keys and [issue.code for issue in issues] == ["pack.key_figure"]
+
+
+def test_malformed_tasks_and_non_x_variables():
+    pack = """## 6. Aufgaben
+### 6.1 Aufgaben
+#### 6.1.1
+Löse t=2.
+**Schlüssel:** number 2 | solve t=2
+#### 6.1.2
+**Schlüssel:** number 3 | solve x+=2
+"""
+    keys, issues = pack_keys(pack, "de", 6)
+    assert keys["6.1.1"].status == "agrees"
+    assert [issue.code for issue in issues] == ["pack.key_task"]
+
+
+def test_invalid_suffix_never_enters_issue_metadata():
+    pack = "## 6. Aufgaben\n### 6.1\n#### 6.1.1\n**Schlüssel secretword:** number 2\n"
+    _, issues = pack_keys(pack, "de", 6)
+    assert issues[0].where == "exercice 6.1.1"
+    assert "secretword" not in repr(issues)
+
+
+@pytest.mark.parametrize("line", ["word hallo round 2", "number 2 form factored", "expression x form fraction", "number"])
+def test_key_rejects_rules_and_forms_that_do_not_apply(line):
+    pack = f"## 6. Aufgaben\n### 6.1\n#### 6.1.1\n**Schlüssel:** {line}\n"
+    _, issues = pack_keys(pack, "de", 6)
+    assert [issue.code for issue in issues] == ["pack.key_unreadable"]
+
+
+def test_keyed_units_do_not_claim_unproven_task_agreement():
+    pack = "## 6. Aufgaben\n### 6.1 Aufgaben\n#### 6.1.1\n**Schlüssel:** number 2 m | solve x=2\n"
+    keys, issues = pack_keys(pack, "de", 6)
+    assert not issues and keys["6.1.1"].status == "material"
+
+
+def test_inequality_task_agreement_and_named_part_cut():
+    pack = """## 6. Aufgaben
+### 6.1 Aufgaben
+#### 6.1.1
+Berechne:
+a) Bestimme u und A.
+b) Berechne etwas anderes.
+**Antwort:** Lösungen
+**Schlüssel a) u:** number 2
+#### 6.1.2
+Löse x > 2.
+**Schlüssel:** interval ]2; +∞[ | solve x>2
+"""
+    keys, issues = pack_keys(pack, "de", 6)
+    assert not issues and keys["6.1.2"].status == "agrees"
+    assert exercise_statement(pack, "6.1.1 a) u", "de") == "Berechne:\na) Bestimme u und A."
+
+
+def test_recomputation_disagreement_and_bounded_inconclusive_task():
+    pack = """## 6. Aufgaben
+### 6.1 Aufgaben
+#### 6.1.1
+**Schlüssel:** set {2; 4} | solve x²-5x+6=0
+#### 6.1.2
+**Schlüssel:** number 4 | solve x^25=4
+"""
+    keys, issues = pack_keys(pack, "de", 6)
+    assert not issues
+    assert keys["6.1.1"].status == "needs_review"
+    assert keys["6.1.2"].status == "material"
+
+
+def test_recomputation_budget_exhaustion_cannot_claim_agreement(monkeypatch):
+    import app.domain.answers.keys as module
+    from app.domain.answers.budget import BudgetExceeded
+    monkeypatch.setattr(module, "_agreement_inner", lambda *args: (_ for _ in ()).throw(BudgetExceeded()))
+    pack = "## 6. Aufgaben\n### 6.1\n#### 6.1.1\n**Schlüssel:** number 2 | solve x=2\n"
+    keys, issues = pack_keys(pack, "de", 6)
+    assert not issues and keys["6.1.1"].status == "material"
+
+
+@pytest.mark.parametrize("language,key,answer,extras", [
+    ("de", "Schlüssel", "Antwort", ("Ergebnis", "Lösungsweg", "Rechnung")),
+    ("fr", "Clé", "Réponse", ("Corrigé", "Résultat")),
+    ("en", "Key", "Answer", ("Result", "Working")),
+    ("nl", "Sleutel", "Antwoord", ("Resultaat", "Uitkomst")),
+])
+@pytest.mark.parametrize("format_line", ["- **{word}:** x = 4", "**{word}**: x = 4",
+                                          "{word}: x = 4", "> **{word}:** x = 4",
+                                          "* {word}: x = 4", "1. **{word}:** x = 4"])
+def test_statement_never_exposes_answer_labels(language, key, answer, extras, format_line):
+    for word in (answer, *extras):
+        pack = f"## 6. Tasks\n### 6.1\n#### 6.1.1\nCalculate.\n{format_line.format(word=word)}\n**{key}:** number 4\n"
+        result = exercise_statement(pack, "6.1.1", language)
+        assert result is None or "x = 4" not in result
+
+
+@pytest.mark.parametrize("language,key,answer", [
+    ("de", "Schlüssel", "Ergebnis"), ("fr", "Clé", "Résultat"),
+    ("en", "Key", "Result"), ("nl", "Sleutel", "Uitkomst"),
+])
+def test_embedded_answer_label_blocks_statement(language, key, answer):
+    pack = f"## 6. Tasks\n### 6.1\n#### 6.1.1\nCalculate. Here {answer}: x = 4\n**{key}:** number 4\n"
+    assert exercise_statement(pack, "6.1.1", language) is None
+
+
+@pytest.mark.parametrize("bullet", ["-", "*"])
+def test_bulleted_keys_are_read_and_invalid_ones_are_removed(bullet):
+    pack = (f"## 6. Tasks\n### 6.1\n#### 6.1.1\nCalculate.\n{bullet} **Key:** number 4\n"
+            f"#### 6.1.2\nCalculate.\n{bullet} **Key:** number invalid\n## 7. Review\nNone.\n")
+    keys, issues = pack_keys(pack, "en", 6)
+    assert set(keys) == {"6.1.1"} and [issue.code for issue in issues] == ["pack.key_unreadable"]
+    cleaned, count = drop_invalid_keys(pack, "en", issues, 7)
+    assert count == 1 and f"{bullet} **Key:** number 4" in cleaned and "number invalid" not in cleaned
+
+
+def test_bulleted_key_does_not_imply_a_measurement():
+    pack = "## 6. Tasks\n### 6.1\n#### 6.1.1\nCalculate.\n- **Key:** word measure\n"
+    keys, issues = pack_keys(pack, "en", 6)
+    assert set(keys) == {"6.1.1"} and not issues
+
+
+def test_key_legend_outside_exercise_section_is_ignored():
+    pack = ("## 1. Introduction\n**Key:** a legend\n#### 1.1.1\n**Key:** a legend\n"
+            "## 6. Exercises\n### 6.1\n#### 6.1.1\n**Key:** number 4\n"
+            "## 7. Review\n- **Key:** a legend\n")
+    keys, issues = pack_keys(pack, "en", 6)
+    assert set(keys) == {"6.1.1"} and not issues
+
+
+def test_key_removal_keeps_legend_outside_exercises():
+    pack = ("## 1. Introduction\n#### 6.1.1\n**Key:** legend\n"
+            "## 6. Exercises\n### 6.1\n#### 6.1.1\n- **Key:** number invalid\n"
+            "## 7. Review\nNone.\n")
+    _, issues = pack_keys(pack, "en", 6)
+    cleaned, count = drop_invalid_keys(pack, "en", issues, 7, 6)
+    assert count == 1 and "**Key:** legend" in cleaned and "number invalid" not in cleaned
+
+
+def test_interleaved_subquestion_keys_do_not_hide_later_subquestions():
+    pack = ("## 6. Exercises\n### 6.1\n#### 6.1.1\na) Calculate 2+2.\n"
+            "- **Key a):** number 4\nb) Calculate 2+3.\n* **Key b):** number 5\n")
+    keys, issues = pack_keys(pack, "en", 6)
+    assert not issues and set(keys) == {"6.1.1 a)", "6.1.1 b)"}

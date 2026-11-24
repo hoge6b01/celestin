@@ -62,6 +62,8 @@ the material allows saying so. -->
 
 ## 6. Typical exercises
 
+<!-- For each usable solution in the material, copy a key line without calculating a solution. One key per subquestion or named part. Examples: **Key:** number 374; **Key a):** set {2; 3} | solve x^2-5x+6=0; **Key:** choice B of A B C D. Optional rules: round <d>, ±<t>, form <form>; optional task: solve <relation> or eval <expression> at <variable> = <value>. No key when the solution is missing, doubtful, or a figure or measurement is needed. -->
+
 <!-- Group the material's exercises by theme: “### 6.1 <Theme>”, “### 6.2 …”.
 Each exercise has its own level-4 heading with its identifier:
 “#### 6.1.1”, “#### 6.1.2”…, followed by:

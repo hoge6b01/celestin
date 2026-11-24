@@ -38,6 +38,15 @@ def test_pure_powers(equation, expected):
     assert isinstance(key, SetKey) and key.values == expected
 
 
+def test_even_quartic_with_rational_substitution_roots():
+    key = task_key(Solve("x⁴-5x²+6=0", "x"), "set", Rule(), "de")
+    assert isinstance(key, SetKey)
+    assert key.values == (Surd(F(0), F(-1), 3), Surd(F(0), F(-1), 2),
+                          Surd(F(0), F(1), 2), Surd(F(0), F(1), 3))
+    key = task_key(Solve("x⁴-5x²+4=0", "x"), "set", Rule(), "de")
+    assert isinstance(key, SetKey) and key.values == (F(-2), F(-1), F(1), F(2))
+
+
 def test_constant_equations_never_invent_a_root():
     assert task_key(Solve("x⁻⁵=0", "x"), "set", Rule(), "de") == SetKey(())
     assert task_key(Solve("x-x=0", "x"), "set", Rule(), "de") == SetKey("reals")
@@ -89,6 +98,9 @@ def test_the_displayed_rule_is_visible_in_the_generated_statement():
     assert "2 Nachkommastellen" in task_statement(Solve("x⁵=2", "x"), Rule("round", round=2), "de")
     assert "Vielfache von 10" in task_statement(Evaluate("x", "x", "4"), Rule("round", round=-1), "de")
     assert "±1/2" in task_statement(Solve("x=2", "x"), Rule("tolerance", tolerance=F(1, 2)), "de")
+    assert "à la dizaine près" in task_statement(Solve("x=2", "x"), Rule("round", round=-1), "fr")
+    assert "à la centaine près" in task_statement(Solve("x=2", "x"), Rule("round", round=-2), "fr")
+    assert "au millier près" in task_statement(Solve("x=2", "x"), Rule("round", round=-3), "fr")
 
 
 def test_noncheckable_reasons():

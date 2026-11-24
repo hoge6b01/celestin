@@ -938,5 +938,7 @@
   "usage_status_truncated": "Truncated",
   "usage_loading": "Loading…",
   "usage_period_invalid": "The end date is before the start date: the period has no end.",
-  "usage_status_cancelled": "Interrupted"
+  "usage_status_cancelled": "Interrupted",
+  "content_key_checkable": "checkable",
+  "content_key_review": "solution needs review"
 }

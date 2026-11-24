@@ -36,6 +36,10 @@ modèle ci-dessous, sans rien y ajouter.
    ne les recopies pas comme consignes.
 8. **Français.** Tout le document est en français, comme le matériel.
 
+## Clés de réponse
+
+Copie seulement les solutions présentes et attribuables avec certitude ; ne calcule jamais une clé. Conserve les références de page et de numéro dans les titres, relie les solutions en annexe à leur exercice et ne transforme jamais un ensemble de réponses non attribuées en clé ou en énoncé. Conserve les marques de figure et les mentions explicites de révision. Indique un arrondi ou une tolérance seulement si le matériel les précise ou marque la solution comme approximative ; « arrondis raisonnablement » ne suffit pas. Pour chaque sous-question ou partie nommée, écris une clé distincte dans la forme de la section 6 ; une tâche éventuelle est uniquement `solve <relation>` ou `eval <expression> at <variable> = <valeur>`.
+
 ## La réponse
 
 Réponds **uniquement** par le document, en Markdown, sans phrase d'introduction ni de

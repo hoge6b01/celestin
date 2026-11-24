@@ -79,6 +79,11 @@ def test_quartic_roots_counted_with_multiplicity():
 def test_expression_form_is_not_claimed_checked():
     key = ExpressionKey(parse_rational("x+1", "en"), "x", form="factored")
     assert check(key, "x+1", "en").verdict == "form_unchecked"
+    assert check(key, "f(x) = x+1", "en").verdict == "form_unchecked"
+    assert check(key, "g(x) = x+1", "en").verdict == "form_unchecked"
+    assert check(key, "y = x+1", "en").verdict == "form_unchecked"
+    assert check(key, "z+1", "en").verdict == "unreadable"
+    assert check(key, "unknown(x)", "en").verdict == "unreadable"
 
 
 def test_irrational_rounding_limit_is_inconclusive(monkeypatch):

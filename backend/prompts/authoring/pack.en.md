@@ -38,6 +38,10 @@ without adding anything to it.
    turns out to be in another language, do not translate it: keep its words as they
    are, and flag in “Points to check” what you cannot settle.
 
+## Answer keys
+
+Copy only solutions present in the material and attributable with certainty; never calculate a key. Keep page and exercise references in headings, join appendix solutions to their exercise, and never turn an unordered answer pool into a key or statement. Preserve figure markers and explicit review labels. State rounding or tolerance only when the material specifies it or marks the solution approximate; “round sensibly” is insufficient. Give each subquestion or named part its own key in the section 6 form; an optional task is only `solve <relation>` or `eval <expression> at <variable> = <value>`.
+
 ## The answer
 
 Answer **only** with the document, in Markdown, with no introductory or closing
