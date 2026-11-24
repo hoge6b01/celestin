@@ -40,7 +40,7 @@ from typing import Any, Literal
 
 from app.api.schemas.chat import Entry, LearnerEntry, ToolEntry, TutorEntry
 from app.config import Settings
-from app.db.repositories import ConversationRecord, Repositories, SeanceSegment, StoredSeance
+from app.db.repositories import ConversationRecord, Repositories, SeanceSegment, StoredSeance, log_discarded_presentations
 from app.domain.chapter import LessonChapter
 from app.domain.board import clean_card
 from app.domain.answers.presentations import PendingPresentation
@@ -328,6 +328,7 @@ class SeanceService:
               presentations: tuple[PendingPresentation, ...] = ()) -> list[StoredSeance]:
         """One write, after the turn ended or was reported (D3, D7), cut by the split rule."""
         if not entries:
+            log_discarded_presentations(presentations, set(), "parcours")
             return []
         segments = split(turn.section_id, entries, turn.completed)
         try:

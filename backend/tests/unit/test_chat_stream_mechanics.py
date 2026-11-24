@@ -154,6 +154,35 @@ async def test_turn_stored_is_sent_only_after_successful_store():
     assert frames[-1].startswith("event: turn.end")
 
 
+async def test_failure_logs_stack_frames_without_exception_text(caplog):
+    from app.api.schemas.events import TurnEnd
+    from app.logging_config import JsonFormatter
+
+    secret = "answer_key_material_secret"
+
+    class FailingTutor:
+        async def run_turn(self, items, ctx):
+            yield TurnStart(turn_id="t")
+            raise RuntimeError(secret)
+
+    class CompletedTutor:
+        async def run_turn(self, items, ctx):
+            yield TurnEnd(reason="end")
+
+    async def fail_store(produced, end):
+        raise RuntimeError(secret)
+
+    with caplog.at_level("ERROR"):
+        [frame async for frame in sse_module.stream_turn(FailingTutor(), [], None, _Request())]
+        [frame async for frame in sse_module.stream_turn(CompletedTutor(), [], None, _Request(), fail_store)]
+    records = [record for record in caplog.records if record.message in {"turn_failed", "turn_complete_hook_failed"}]
+    assert {record.message for record in records} == {"turn_failed", "turn_complete_hook_failed"}
+    for record in records:
+        assert record.traceback and all(set(frame) == {"file", "line", "function"} for frame in record.traceback)
+        assert record.reason == "RuntimeError" and secret not in JsonFormatter().format(record)
+        assert record.exc_info is None
+
+
 async def test_a_failed_turn_stores_nothing() -> None:
     class _Tutor:
         async def run_turn(self, items: list[Any], ctx: Any) -> AsyncIterator[Any]:

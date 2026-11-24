@@ -9,6 +9,7 @@ SSE stream cannot outlive its session.
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 from dataclasses import asdict, dataclass, fields, replace
 from collections.abc import Iterable, Sequence
@@ -68,6 +69,8 @@ from app.domain.progress import Progress
 from app.domain.revision import NewResult, Noted
 from app.domain.usage import UsageEntry
 from app.domain.user import Role, User
+
+log = logging.getLogger(__name__)
 
 
 def new_id() -> str:
@@ -1342,6 +1345,13 @@ def _presentation_ids(entries: list[dict[str, Any]]) -> set[str]:
     return ids
 
 
+def log_discarded_presentations(presentations: Sequence[PendingPresentation], added: set[str], mode: str) -> None:
+    for presentation in presentations:
+        if presentation.id not in added:
+            log.warning("exercise_unbound", extra={"exercise_id": presentation.id,
+                                                   "mode": mode, "reason": "missing_card"})
+
+
 def _add_presentations(s: Session, row: ConversationRow, presentations: Sequence[PendingPresentation],
                        entries: list[dict[str, Any]], now: datetime) -> set[str]:
     ids = _presentation_ids(entries)
@@ -1514,11 +1524,11 @@ class ConversationRepository(_Repo):
             if row is None or row.entry_count != expected_count:
                 raise ConversationBusy()
             _extend(row, entries, cards, now)
+            added: set[str] = set()
             if presentations:
                 if row.mode != "revision" or row.state != "live":
                     raise ConversationBusy()
-                if _add_presentations(s, row, presentations, entries, now) != {p.id for p in presentations}:
-                    raise ValueError("presentation has no stored card")
+                added = _add_presentations(s, row, presentations, entries, now)
             for result in results:  # inserted in order: the latest per section is the last one written
                 s.add(
                     RevisionResultRow(
@@ -1539,6 +1549,7 @@ class ConversationRepository(_Repo):
             # would re-select and re-parse the whole transcript blob.
             after = _conversation(row)
             s.commit()
+            log_discarded_presentations(presentations, added, row.mode)
             return after
 
     def started_since(self, user_id: str, since: datetime, *, mode: ConversationMode) -> int:
@@ -1622,9 +1633,8 @@ class ConversationRepository(_Repo):
                     stored.append(
                         StoredSeance(row.id, row.section_id, row.closed_reason, row.entry_count, row.card_count)
                     )
-                if added != {p.id for p in presentations}:
-                    raise ValueError("presentation has no stored card")
                 s.commit()
+                log_discarded_presentations(presentations, added, "parcours")
         except IntegrityError:
             raise ConversationBusy() from None
         return stored

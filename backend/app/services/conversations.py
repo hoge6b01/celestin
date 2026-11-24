@@ -30,7 +30,7 @@ from app.api.schemas.events import (
 )
 from app.config import Settings
 from app.db.base import utcnow
-from app.db.repositories import ConversationRecord, Repositories
+from app.db.repositories import ConversationRecord, Repositories, log_discarded_presentations
 from app.domain.chapter import LessonChapter
 from app.domain.answers.presentations import PendingPresentation
 from app.domain.errors import TutorError
@@ -230,6 +230,7 @@ def append(
     transaction; crossing a cap closes the row `capped`. Another turn that appended first is `ConversationBusy`.
     Nothing to append writes nothing."""
     if not entries:
+        log_discarded_presentations(presentations, set(), "revision")
         return
     stored = payload(entries)
     try:

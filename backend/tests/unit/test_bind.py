@@ -19,7 +19,7 @@ def context():
     ctx.presentation_section = "exos"
     ctx.pack = ("## 6. Aufgaben\n### 6.1\n#### 6.1.1\nBerechne 2+2.\n"
                 "**Antwort:** 4\n**Schlüssel:** number 4 | solve x=4\n"
-                "#### 6.1.2\nWelche Wahl?\n**Schlüssel:** choice A of A B\n")
+                "#### 6.1.2\nWelche Wahl? (A) Eins, (B) Zwei\n**Schlüssel:** choice A of A B\n")
     ctx.keys, issues = pack_keys(ctx.pack, "de", 6)
     assert not issues
     return ctx
@@ -45,8 +45,9 @@ def test_choice_uses_key_options_without_exposing_answer():
     result = show({"kind": "check_question", "question": "erfunden",
                    "options": [{"id": "B", "text": "Zwei"}, {"id": "A", "text": "Eins"}],
                    "check": {"exercise": "6.1.2"}}, ctx)
-    assert result.card.question == "Welche Wahl?"
+    assert result.card.question == "Welche Wahl? (A) Eins, (B) Zwei"
     assert [option.id for option in result.card.options] == ["A", "B"]
+    assert [option.text for option in result.card.options] == ["A", "B"]
     assert "correct_option_id" not in result.card.model_dump()
 
 
@@ -58,13 +59,37 @@ def test_variant_generates_statement_and_is_computed():
     assert result.card.status == "computed" and len(ctx.presentations) == 1
 
 
-@pytest.mark.parametrize("ref", ["6.9.9", "6.1.2"])
+@pytest.mark.parametrize("ref", ["6.9.9", "6.1.1"])
 def test_unknown_or_incompatible_key_is_unbound(ref):
     ctx = context()
     result = show({"kind": "check_question", "question": "Frage", "options": [
         {"id": "X", "text": "Ja"}, {"id": "Y", "text": "Nein"}], "check": {"exercise": ref}}, ctx)
     assert result.output and "nicht automatisch prüfbar" in result.output
     assert not ctx.presentations and not hasattr(result.card, "exercise_id")
+
+
+def test_choice_texts_come_from_material_even_when_model_swaps_values():
+    ctx = context()
+    ctx.pack = ctx.pack.replace("Welche Wahl? (A) Eins, (B) Zwei\n**Schlüssel:** choice A of A B",
+                                "Welche Zahl? (A) 3, (B) 4, (C) 5\n**Schlüssel:** choice B of A B C")
+    ctx.keys, issues = pack_keys(ctx.pack, "de", 6)
+    assert not issues
+    result = show({"kind": "check_question", "question": "modellfrage",
+                   "options": [{"id": "A", "text": "5"}, {"id": "B", "text": "3"},
+                               {"id": "C", "text": "4"}],
+                   "check": {"exercise": "6.1.2"}}, ctx)
+    assert result.card.question == "Welche Zahl? (A) 3, (B) 4, (C) 5"
+    assert [(option.id, option.text) for option in result.card.options] == [("A", "A"), ("B", "B"), ("C", "C")]
+    assert result.card.exercise_id and ctx.presentations[0].binding == {"exercise": "6.1.2"}
+
+
+def test_choice_without_options_in_material_stays_unbound():
+    ctx = context()
+    ctx.pack = ctx.pack.replace(" (A) Eins, (B) Zwei", "")
+    ctx.keys, _ = pack_keys(ctx.pack, "de", 6)
+    result = show({"kind": "check_question", "question": "Frage", "options": [
+        {"id": "A", "text": "Ja"}, {"id": "B", "text": "Nein"}], "check": {"exercise": "6.1.2"}}, ctx)
+    assert result.output and not ctx.presentations and not hasattr(result.card, "exercise_id")
 
 
 @pytest.mark.parametrize("language,reason", [("fr", "aucune clé"), ("en", "no usable key"),
@@ -135,6 +160,19 @@ def test_revision_variant_binds_only_with_one_possible_section():
     ambiguous = _revision_context(duplicate=True)
     result = show(card, ambiguous)
     assert result.output and not ambiguous.presentations and not hasattr(result.card, "exercise_id")
+
+
+def test_revision_variant_with_two_distinct_sections_stays_unbound():
+    from dataclasses import replace
+
+    ctx = _revision_context()
+    chapter = ctx.scope.chapters[0]
+    other_section = chapter.curriculum.sections[0].model_copy(update={"id": "other"})
+    curriculum = chapter.curriculum.model_copy(update={"sections": [chapter.curriculum.sections[0], other_section]})
+    ctx.revision = replace(ctx.scope, chapters=(replace(chapter, curriculum=curriculum),))
+    result = show({"kind": "exercise", "title": "A", "statement": "Original",
+                   "check": {"task": {"kind": "number", "evaluate": "2*x", "at": "3", "variable": "x"}}}, ctx)
+    assert result.output and not ctx.presentations and not hasattr(result.card, "exercise_id")
 
 
 def test_revision_ambiguous_material_reference_is_unbound():

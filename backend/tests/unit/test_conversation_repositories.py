@@ -42,7 +42,7 @@ def test_presentations_are_written_with_their_seance_and_rollback(repos, db_engi
     card = {"kind": "tool", "name": "display_board", "arguments": {"card": {"exercise_id": pending.id}}}
     with pytest.raises(ValueError):
         repos.conversations.store_seance(user, chapter, 0, live_id=None, expected_count=0,
-                                         segments=[SeanceSegment("intro", [], 0)], presentations=[pending])
+                                         segments=[SeanceSegment("other", [card], 1)], presentations=[pending])
     with db_engine.connect() as conn:
         assert conn.execute(sql_text("select count(*) from conversations")).scalar_one() == 0
         assert conn.execute(sql_text("select count(*) from exercise_presentations")).scalar_one() == 0
@@ -86,6 +86,36 @@ def test_revision_presentations_commit_or_rollback_with_turn(repos, db_engine):
     assert repos.conversations.presentation_eligibility(user, [pending.id])[pending.id] == (True, None)
     repos.conversations.close(run.id, "capped")
     assert repos.conversations.presentation_eligibility(user, [pending.id])[pending.id] == (False, "revision_closed")
+
+
+@pytest.mark.parametrize("mode", ["parcours", "revision"])
+def test_missing_card_discards_only_its_presentation_and_keeps_the_turn(repos, db_engine, caplog, mode):
+    from app.db.repositories import SeanceSegment
+    from app.domain.answers.presentations import PendingPresentation
+
+    user = _student(repos)
+    course, chapter = _course_and_chapter(repos, user)
+    missing = PendingPresentation("m" * 32, course, chapter, "intro", 0,
+                                  {"exercise": "sensitive_key_or_material"}, "material")
+    kept = PendingPresentation("k" * 32, course, chapter, "intro", 0, {"exercise": "6.1.1"}, "material")
+    card = {"kind": "tool", "name": "display_board", "arguments": {"card": {"exercise_id": kept.id}}}
+    entries = [_say("learner entry"), card]
+    with caplog.at_level("WARNING"):
+        if mode == "parcours":
+            rows = repos.conversations.store_seance(user, chapter, 0, live_id=None, expected_count=0,
+                segments=[SeanceSegment("intro", entries, 1)], presentations=[missing, kept])
+            assert rows[0].entry_count == 2
+        else:
+            run = repos.conversations.start_revision(user, course, [{"chapter_id": chapter, "content_version": 0}])
+            after = repos.conversations.append(run.id, entries, expected_count=0, **BIG,
+                                                presentations=[missing, kept])
+            assert after.entries == entries
+    with db_engine.connect() as conn:
+        ids = conn.execute(sql_text("select id from exercise_presentations")).scalars().all()
+    assert ids == [kept.id]
+    records = [record for record in caplog.records if record.message == "exercise_unbound"]
+    assert len(records) == 1 and records[0].exercise_id == missing.id and records[0].reason == "missing_card"
+    assert all("sensitive_key_or_material" not in repr(record.__dict__) for record in caplog.records)
 
 
 def test_start_creates_a_live_empty_conversation(repos: Repositories) -> None:

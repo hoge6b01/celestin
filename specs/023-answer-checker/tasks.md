@@ -223,7 +223,18 @@ Recorded here during implementation and reported to the owner at the end.
 - Phase 4, design §3.9: révision has no current chapter/section in the approved `CheckSpec`.
   A material key is bound when its reference identifies exactly one chapter and section (including
   pack-section pools); a variant is bound when the scope has exactly one section. Ambiguous cases
-  stay unbound, as D5 requires when a reliable binding cannot be established.
+  stay unbound, as D5 requires when a reliable binding cannot be established. Explicit binding of
+  variants to a section in a larger révision is deferred to 023b, at the owner's direction.
+- Phase 4 follow-up, design §§3.8–3.9: choice cards use the option identifiers as button text;
+  their values must appear unambiguously with those identifiers in the material's statement.
+  Option-per-line choice statements are kept whole; missing, duplicated or ambiguous options leave
+  the card unbound. Model-written option text is never used on a bound card.
+- Phase 4 follow-up, design §3.10: a pending presentation with no stored card is discarded and
+  logged as `exercise_unbound` after a successful transaction; the rest of the turn is retained.
+- Phase 4 logging: `section_completed` no longer logs `summary`, and `provider_failed` logs a
+  bounded `code` instead of `detail`, because those free texts can contain answers or material.
+  `turn_failed` and `turn_complete_hook_failed` log stack frames without exception messages or
+  source lines, preserving diagnostics without logging their potentially sensitive text.
 
 - Phase 2, owner-approved design addition: word answers and keys ignore one leading article in
   the course language and trailing sentence punctuation before comparison.

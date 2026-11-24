@@ -64,6 +64,26 @@ async def test_failed_store_never_announces_presentation(make_client, monkeypatc
                    for record in caplog.records)
 
 
+async def test_missing_card_drops_presentation_without_losing_turn(make_client, monkeypatch, caplog):
+    from app.api.routes import chat
+    from app.api.schemas.chat import TutorEntry
+
+    client, _ = make_client(_script())
+    async with client:
+        _key_pack(client.app)
+        monkeypatch.setattr(chat, "entries_from_events", lambda events: [TutorEntry(kind="tutor", text="Saved")])
+        with caplog.at_level("WARNING"):
+            response = await client.post("/api/chat", json={**LESSON, "message": "Hello"})
+        events = sse_frames(response.text)
+        assert next(data for name, data in events if name == "turn.stored")["exercise_ids"] == []
+        assert all(name != "error" for name, _ in events)
+        assert any(record.message == "exercise_unbound" and record.reason == "missing_card"
+                   for record in caplog.records)
+        seance = (await client.get(f"/api/courses/{COURSE_ID}/chapters/{CHAPTER_ID}/seance")).json()["seance"]
+        assert any(entry["kind"] == "learner" for entry in seance["entries"])
+        assert any(entry["kind"] == "tutor" and entry["text"] == "Saved" for entry in seance["entries"])
+
+
 async def test_revision_turn_binds_and_restores_card(make_client):
     card = {"kind": "exercise", "title": "Exercice", "statement": "Inventé",
             "check": {"exercise": "6.1.1"}}

@@ -223,3 +223,24 @@ def test_interleaved_subquestion_keys_do_not_hide_later_subquestions():
             "- **Key a):** number 4\nb) Calculate 2+3.\n* **Key b):** number 5\n")
     keys, issues = pack_keys(pack, "en", 6)
     assert not issues and set(keys) == {"6.1.1 a)", "6.1.1 b)"}
+
+
+@pytest.mark.parametrize("language,label", [("de", "Schlüssel"), ("fr", "Clé"),
+                                             ("en", "Key"), ("nl", "Sleutel")])
+@pytest.mark.parametrize("option_lines", ["A) 3\nB) 4\nC) 5", "(A) 3\n(B) 4\n(C) 5",
+                                          "A. 3\nB. 4\nC. 5"])
+def test_choice_statement_keeps_option_lines_in_each_language(language, label, option_lines):
+    pack = f"## 6. Tasks\n### 6.1\n#### 6.1.1\nChoose.\n{option_lines}\n**{label}:** choice B of A B C\n"
+    assert exercise_statement(pack, "6.1.1", language) == f"Choose.\n{option_lines}"
+
+
+@pytest.mark.parametrize("options", ["A) 3\nB) 4", "A) 3\nB) 4\nB) 5\nC) 6", "A) 3\nB) \nC) 5",
+                                     "A) 3\nB) 4\nC) 5\nD) 6"])
+def test_incomplete_or_ambiguous_choice_statement_is_unbindable(options):
+    pack = f"## 6. Tasks\n### 6.1\n#### 6.1.1\nChoose.\n{options}\n**Key:** choice B of A B C\n"
+    assert exercise_statement(pack, "6.1.1", "en") is None
+
+
+def test_non_choice_subquestions_still_block_a_whole_statement():
+    pack = "## 6. Tasks\n### 6.1\n#### 6.1.1\nCalculate.\nA) 3\nB) 4\n**Key:** number 3\n"
+    assert exercise_statement(pack, "6.1.1", "en") is None

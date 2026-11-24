@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import traceback
 from collections.abc import AsyncIterator, Awaitable, Callable
 
 from fastapi import Request
@@ -58,6 +59,13 @@ def _error_event(exc: TutorError, locale: Locale) -> ErrorEvent:
     return ErrorEvent(code=exc.code, message=exc.message(locale))
 
 
+def _log_failure(event: str, exc: Exception) -> None:
+    """Log stack frames only; exception text and source lines can contain material."""
+    frames = [{"file": frame.filename, "line": frame.lineno, "function": frame.name}
+              for frame in traceback.extract_tb(exc.__traceback__)]
+    log.error(event, extra={"reason": type(exc).__name__, "traceback": frames})
+
+
 async def stream_turn(
     tutor: TutorService,
     items: list,
@@ -87,15 +95,14 @@ async def stream_turn(
                     except TutorError as exc:
                         await queue.put(to_sse(_error_event(exc, locale)))
                     except Exception as exc:
-                        # Database exception text may contain the transcript or binding parameters.
-                        log.error("turn_complete_hook_failed", extra={"reason": type(exc).__name__})
+                        _log_failure("turn_complete_hook_failed", exc)
                         await queue.put(to_sse(_error_event(TutorError(), locale)))
                 if on_complete is not None:
                     produced.append(event)
                 await queue.put(to_sse(event))
         except Exception as exc:
             if not isinstance(exc, TutorError):
-                log.error("turn_failed", extra={"reason": type(exc).__name__})
+                _log_failure("turn_failed", exc)
                 exc = TutorError()
             await queue.put(to_sse(_error_event(exc, locale)))
             await queue.put(to_sse(TurnEnd(reason="end")))

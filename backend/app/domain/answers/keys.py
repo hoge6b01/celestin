@@ -367,7 +367,29 @@ def pack_keys(markdown: str, language: CourseLanguage, exercises_section: int | 
     return keys, issues
 
 
-def exercise_statement(markdown: str, ref: str, language: CourseLanguage) -> str | None:
+def choice_options_present(statement: str, key: ChoiceKey) -> bool:
+    """Every option must be explicitly labelled with a nonempty value in the cut text."""
+    options = key.options
+    folded = [option.casefold() for option in options]
+    if (not 2 <= len(options) <= 4 or len(set(folded)) != len(options)
+            or not all(re.fullmatch(r"[A-Za-z0-9_-]{1,8}", option) for option in options)):
+        return False
+    alternatives = "|".join([*(re.escape(option) for option in sorted(options, key=len, reverse=True)),
+                            r"[A-Za-z0-9]"])
+    pattern = re.compile(r"(?<!\w)(?:\((" + alternatives + r")\)|(" + alternatives + r")[.)])(?=\s)", re.I)
+    matches = list(pattern.finditer(statement))
+    ids = [(match.group(1) or match.group(2)).casefold() for match in matches]
+    if len(ids) != len(options) or set(ids) != set(folded):
+        return False
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(statement)
+        if not statement[match.end():end].strip(" \t\r\n,;:-–—*_"):
+            return False
+    return True
+
+
+def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
+                       *, pack_key: PackKey | None = None) -> str | None:
     parts = ref.split(maxsplit=1)
     ident = parts[0]
     sub = parts[1] if len(parts) > 1 else None
@@ -398,6 +420,12 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage) -> str
     if (not statement or _contains_label(statement, language) or _FIGURE.search(statement)
             or re.search(MEASURE_WORDS[language], statement, re.I)):
         return None
+    if pack_key is None:
+        parsed, issues = pack_keys(markdown, language)
+        found = parsed.get(ref)
+        if found and not any(issue.where == f"exercice {ref}" for issue in issues):
+            pack_key = found
+    choice_key = pack_key.key if pack_key and isinstance(pack_key.key, ChoiceKey) else None
     if sub:
         sub = sub.split()[0]  # named parts use the enclosing subquestion's statement
         stem, chosen, collecting, found, seen_sub = [], [], False, False, False
@@ -416,8 +444,11 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage) -> str
         if not found:
             return None
         statement = "\n".join(stem + chosen).strip()
-    elif any(_SUB.match(line) for line in lines):
-        return None  # a whole item with subquestions is not one unambiguous answer
+    else:
+        if choice_key is None and any(_SUB.match(line) for line in lines):
+            return None  # a whole item with subquestions is not one unambiguous answer
+    if choice_key is not None and not choice_options_present(statement, choice_key):
+        return None
     return statement or None
 
 

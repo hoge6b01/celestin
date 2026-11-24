@@ -82,19 +82,16 @@ def bind(card: ExerciseCard | CheckQuestionCard, ctx: TurnContext):
     bound_cls = BoundCheckQuestionCard if isinstance(card, CheckQuestionCard) else BoundExerciseCard
     if check.exercise is not None:
         key = keys.get(check.exercise)
-        statement = exercise_statement(pack, check.exercise, ctx.language)
         if key is None:
             return unbound("key")
+        statement = exercise_statement(pack, check.exercise, ctx.language, pack_key=key)
         if statement is None:
             return unbound("statement")
         data = plain.model_dump(mode="json")
         if isinstance(card, CheckQuestionCard):
             if not isinstance(key.key, ChoiceKey):
                 return unbound("choice")
-            options = {option.id: option for option in card.options}
-            if set(options) != set(key.key.options):
-                return unbound("choice")
-            data.update(question=statement, options=[options[option].model_dump() for option in key.key.options])
+            data.update(question=statement, options=[{"id": option, "text": option} for option in key.key.options])
         else:
             data.update(statement=statement, drawing=None)
         if key.status == "needs_review":
