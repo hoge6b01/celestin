@@ -186,7 +186,8 @@ class RevisionService:
         )
         return conversation, chapters
 
-    def open_revision(self, user_id: str, course: CourseRecord, revision_id: str) -> OpenRevision:
+    def open_revision(self, user_id: str, course: CourseRecord, revision_id: str,
+                      *, after_submission: bool = False) -> OpenRevision:
         """The révision a turn names, ready to be continued, with its scope: only the chosen chapters are read.
         Unknown or another student's (or another course's) is a 404; closed, changed or full a 409."""
         conversation = self._repos.conversations.get_revision(user_id, course.id, revision_id)
@@ -197,7 +198,9 @@ class RevisionService:
         chapters = self.chapters(user_id, course, scope_versions(conversation))
         if conversations.live_row(self._repos, conversation, self._stale(chapters), "revision_closed") is None:
             raise RevisionClosed("content_changed")
-        if conversations.is_full(conversation, self._settings):
+        pending = (after_submission and bool(conversation.entries)
+                   and conversation.entries[-1].get("kind") == "submission")
+        if conversations.is_full(conversation, self._settings) and not pending:
             raise RevisionFull()
         return self._open(user_id, course, conversation, chapters)
 

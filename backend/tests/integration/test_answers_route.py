@@ -406,6 +406,63 @@ async def test_failed_tutor_turn_preserves_submission_and_can_retry(make_client)
         assert any("Antwort zu 6.1.1" in text for text in rendered)
 
 
+async def test_full_revision_waits_for_the_tutor_reply_to_a_submission(make_client):
+    from app.providers.base import Completed, Failed, TextDelta
+
+    llm = FakeLLM([[Failed(code="provider_unavailable", message="failure")], [TextDelta("Weiter."), Completed()]])
+    client, _ = make_client(llm, language="de", discussion_max_entries=2)
+    async with client:
+        ident = _presentation(client, mode="revision")
+        repo = client.app.state.repos.conversations
+        revision = repo.live_revision(client.user["id"], COURSE_ID)
+        assert (await client.post("/api/answers", json=_body(ident))).status_code == 200
+        assert repo.live_revision(client.user["id"], COURSE_ID).entries[-1]["kind"] == "submission"
+        assert (await client.post("/api/answers", json=_body(ident))).status_code == 200  # idempotent retry
+        extra = await client.post("/api/answers", json=_body(ident, request_id="another"))
+        assert extra.status_code == 409 and extra.json()["reason"] == "revision_full"
+        payload = {"course_id": COURSE_ID, "revision_id": revision.id, "message": None}
+        assert (await client.post("/api/revision/turn", json={**payload, "message": "more"})).status_code == 409
+        failed = await client.post("/api/revision/turn", json=payload)
+        assert failed.status_code == 200 and "event: error" in failed.text
+        assert repo.live_revision(client.user["id"], COURSE_ID) is not None
+        reply = await client.post("/api/revision/turn", json=payload)
+        assert reply.status_code == 200 and "event: turn.stored" in reply.text
+        rendered = [item["content"] for item in llm.calls[-1]["input"] if item.get("role") == "user"]
+        assert any("Antwort zu 6.1.1" in text and "374" in text for text in rendered)
+        closed = repo.get_revision(client.user["id"], COURSE_ID, revision.id)
+        assert not closed.live and closed.closed_reason == "capped"
+
+
+@pytest.mark.parametrize("operation", ["report", "next_turn", "revision_turn"])
+async def test_stopped_turn_guard_is_waited_out(make_client, operation):
+    from app.providers.base import Completed, TextDelta
+
+    llm = FakeLLM([[TextDelta("Weiter."), Completed()]])
+    client, _ = make_client(llm, language="de")
+    async with client:
+        mode = "revision" if operation == "revision_turn" else "parcours"
+        _presentation(client, mode=mode)
+        repo, user = client.app.state.repos.conversations, client.user["id"]
+        live = repo.live_revision(user, COURSE_ID) if mode == "revision" else repo.live(user, CHAPTER_ID, mode=mode)
+        token = repo.acquire_turn(user, live.id, live.entry_count)
+        if operation == "report":
+            url = "/api/seance/report"
+            payload = {"course_id": COURSE_ID, "chapter_id": CHAPTER_ID,
+                       "entries": [{"kind": "learner", "text": "Gestoppt"}]}
+        elif operation == "next_turn":
+            url, payload = "/api/chat", {"course_id": COURSE_ID, "chapter_id": CHAPTER_ID, "message": "Weiter"}
+        else:
+            url, payload = "/api/revision/turn", {"course_id": COURSE_ID, "revision_id": live.id, "message": "Weiter"}
+        request = asyncio.create_task(client.post(url, json=payload))
+        await asyncio.sleep(0.15)
+        assert not request.done()
+        await asyncio.to_thread(repo.release_turn, live.id, token)
+        result = await asyncio.wait_for(request, timeout=5)
+        assert result.status_code == (204 if operation == "report" else 200)
+        saved = repo.get_revision(user, COURSE_ID, live.id) if mode == "revision" else repo.live(user, CHAPTER_ID, mode=mode)
+        assert any(entry.get("text") == ("Gestoppt" if operation == "report" else "Weiter") for entry in saved.entries)
+
+
 async def test_changed_content_during_check_never_stores_submission(make_client, monkeypatch):
     from app.services import answers as module
     real_check = module.check

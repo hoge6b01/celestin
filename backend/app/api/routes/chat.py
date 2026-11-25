@@ -27,6 +27,7 @@ from app.api.deps import (
 from app.api.schemas.chat import ChatRequest
 from app.api.schemas.events import TurnEnd, TurnEvent
 from app.api.sse import turn_response
+from app.api.turn_wait import after_turn_released
 from app.services.conversations import entries_from_events
 
 log = logging.getLogger(__name__)
@@ -54,7 +55,7 @@ async def chat(
                  if turn.live_id is not None else None)
         return ctx, turn, items, lease
 
-    ctx, turn, items, lease = await run_in_threadpool(prepare)
+    ctx, turn, items, lease = await after_turn_released(prepare)
 
     async def store(produced: list[TurnEvent], _: TurnEnd) -> list[str]:
         """One write, after the turn ended (spec 018 D3). A provider failure, a

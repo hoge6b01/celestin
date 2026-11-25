@@ -198,6 +198,13 @@ and a variant in the card, and sees verdicts with their source.
 
 Recorded here during implementation and reported to the owner at the end.
 
+- Phase 5 follow-up: a stopped parcours report and the next parcours or revision turn retry a
+  busy conversation guard for up to five seconds; a disconnected stream releases its guard before
+  waiting for provider cleanup. Migration `0017` adds a hard 15-minute lease deadline (six default
+  provider request timeouts plus a three-minute margin), and existing leases keep at most their
+  previous expiry. A revision filled by a submission stays live for the immediate message-less
+  tutor reply, including retries after a failed turn; further new submissions are refused with
+  `exercise_unavailable` / `revision_full` until it closes after the reply.
 - Phase 5, design §§3.10–3.11: migration `0016` adds the nullable expected-form example to
   `answer_submissions`, so the same request returns the identical response even after content
   changes. It also adds renewable conversation turn leases: a submission cannot overtake a live

@@ -107,6 +107,29 @@ def test_turn_lease_expires_and_stale_tokens_cannot_release_a_new_turn(repos, db
     assert repos.conversations.acquire_turn(user, conv.id, 0)
 
 
+def test_turn_lease_cannot_be_renewed_past_its_absolute_deadline(repos, monkeypatch):
+    from datetime import timedelta
+    from app.db.base import as_utc, utcnow
+    from app.db.models import ConversationTurnLeaseRow
+    from app.db import repositories as module
+
+    now = utcnow()
+    monkeypatch.setattr(module, "utcnow", lambda: now)
+    user = _student(repos)
+    chapter = _chapter(repos, user)
+    conv = repos.conversations.start(user, chapter, 1, mode="parcours")
+    token = repos.conversations.acquire_turn(user, conv.id, 0)
+    for seconds in range(30, module.TURN_LEASE_MAX_SECONDS, 30):
+        monkeypatch.setattr(module, "utcnow", lambda seconds=seconds: now + timedelta(seconds=seconds))
+        assert repos.conversations.renew_turn(conv.id, token)
+    with repos.conversations._factory() as session:
+        lease = session.get(ConversationTurnLeaseRow, conv.id)
+        assert as_utc(lease.expires_at) == as_utc(lease.max_expires_at) == now + timedelta(seconds=module.TURN_LEASE_MAX_SECONDS)
+    monkeypatch.setattr(module, "utcnow", lambda: now + timedelta(seconds=module.TURN_LEASE_MAX_SECONDS))
+    assert not repos.conversations.renew_turn(conv.id, token)
+    assert repos.conversations.acquire_turn(user, conv.id, 0) != token
+
+
 @pytest.mark.parametrize("mode", ["parcours", "revision"])
 def test_missing_card_discards_only_its_presentation_and_keeps_the_turn(repos, db_engine, caplog, mode):
     from app.db.repositories import SeanceSegment

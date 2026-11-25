@@ -35,6 +35,7 @@ from app.api.schemas.revision import (
     StartRevisionRequest,
 )
 from app.api.sse import turn_response
+from app.api.turn_wait import after_turn_released
 from app.api.stored import stored_entry
 from app.db.repositories import ConversationRecord
 from app.domain.chapter import CourseRecord
@@ -152,14 +153,14 @@ async def revision_turn(
     # Everything that can fail on our side fails before the stream opens, so it can still be an HTTP status.
     def prepare():
         course = owned_course(user, payload.course_id, repos)
-        opened = revisions.open_revision(user.id, course, payload.revision_id)
+        opened = revisions.open_revision(user.id, course, payload.revision_id, after_submission=payload.message is None)
         read, added = revisions.turn_entries(opened.conversation, payload.message)
         ctx = revision_context(user, course, opened)
         items = tutor.build_revision_input(course.subject, read, ctx)
         lease = repos.conversations.acquire_turn(user.id, opened.conversation.id, opened.conversation.entry_count)
         return opened.conversation, ctx, added, items, lease
 
-    conversation, ctx, added, items, lease = await run_in_threadpool(prepare)
+    conversation, ctx, added, items, lease = await after_turn_released(prepare)
 
     async def store(produced: list[TurnEvent], _: TurnEnd) -> list[str]:
         """One write, after the turn ended, with the turn's results: a provider failure or a disconnect never

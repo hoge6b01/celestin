@@ -48,6 +48,17 @@ def test_submission_response_and_turn_lease_migration_up_and_down(tmp_path) -> N
     assert "expected" not in {column["name"] for column in inspector.get_columns("answer_submissions")}
 
 
+def test_turn_lease_deadline_migration_up_and_down(tmp_path) -> None:
+    from sqlalchemy import inspect
+
+    url = f"sqlite:///{tmp_path / 'lease.db'}"
+    command.upgrade(alembic_config(url), "0016")
+    command.upgrade(alembic_config(url), "0017")
+    assert "max_expires_at" in {c["name"] for c in inspect(make_engine(url)).get_columns("conversation_turn_leases")}
+    command.downgrade(alembic_config(url), "0016")
+    assert "max_expires_at" not in {c["name"] for c in inspect(make_engine(url)).get_columns("conversation_turn_leases")}
+
+
 @pytest.mark.parametrize("deleted", ["users", "courses", "chapters"])
 def test_answer_checker_constraints_and_cascades(repos, db_engine, deleted) -> None:
     from sqlalchemy import text

@@ -332,6 +332,7 @@ class ConversationTurnLeaseRow(Base):
         String(32), ForeignKey("conversations.id", ondelete="CASCADE"), primary_key=True)
     token: Mapped[str] = mapped_column(String(32), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    max_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class ExercisePresentationRow(Base):

@@ -239,3 +239,68 @@ async def test_stream_renews_and_releases_turn_lease_on_disconnect(monkeypatch):
     await asyncio.sleep(0.04)
     await agen.aclose()
     assert "renew" in calls and calls[-1] == "release"
+
+
+async def test_disconnect_releases_guard_before_slow_provider_cleanup():
+    cleanup_started, finish_cleanup, released = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    class SlowCleanupTutor:
+        async def run_turn(self, items, ctx):
+            try:
+                yield TurnStart(turn_id="t")
+                await asyncio.sleep(60)
+            finally:
+                cleanup_started.set()
+                await finish_cleanup.wait()
+
+    async def release():
+        released.set()
+
+    stream = sse_module.stream_turn(SlowCleanupTutor(), [], None, _Request(), on_close=release)
+    await stream.__anext__()
+    closing = asyncio.create_task(stream.aclose())
+    await asyncio.wait_for(cleanup_started.wait(), 1)
+    await asyncio.wait_for(released.wait(), 1)
+    assert not closing.done()
+    finish_cleanup.set()
+    await closing
+
+
+async def test_release_survives_response_cancellation_during_disconnect():
+    releasing, finish, released = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def release():
+        releasing.set()
+        await finish.wait()
+        released.set()
+
+    async def consume():
+        return [frame async for frame in sse_module.stream_turn(
+            _SlowTutor(5), [], None, _Request(disconnect_after=1), on_close=release)]
+
+    response = asyncio.create_task(consume())
+    await asyncio.wait_for(releasing.wait(), 1)
+    response.cancel()
+    await asyncio.sleep(0)
+    finish.set()
+    await asyncio.gather(response, return_exceptions=True)
+    assert released.is_set()
+
+
+async def test_wait_for_stopped_turn_is_bounded(monkeypatch):
+    import pytest
+    from app.api import turn_wait
+    from app.domain.errors import ConversationBusy
+
+    monkeypatch.setattr(turn_wait, "WAIT_SECONDS", 0.06)
+    monkeypatch.setattr(turn_wait, "POLL_SECONDS", 0.01)
+    attempts = 0
+
+    def busy():
+        nonlocal attempts
+        attempts += 1
+        raise ConversationBusy()
+
+    with pytest.raises(ConversationBusy):
+        await asyncio.wait_for(turn_wait.after_turn_released(busy), timeout=1)
+    assert attempts > 1

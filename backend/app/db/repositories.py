@@ -23,6 +23,7 @@ from sqlalchemy import (
     Integer,
     String,
     and_,
+    case,
     delete,
     exists,
     func,
@@ -88,6 +89,8 @@ def _begin_guarded_write(s: Session) -> None:
 
 
 TURN_LEASE_SECONDS = 120
+# Six default provider calls plus a three-minute margin; independent of renewal frequency.
+TURN_LEASE_MAX_SECONDS = 900
 
 
 def _check_turn_lease(s: Session, conversation_id: str, token: str | None) -> None:
@@ -1506,9 +1509,11 @@ class ConversationRepository(_Repo):
                     raise ConversationBusy()
                 if lease is None:
                     s.add(ConversationTurnLeaseRow(conversation_id=conversation_id, token=token,
-                                                   expires_at=now + timedelta(seconds=TURN_LEASE_SECONDS)))
+                                                   expires_at=now + timedelta(seconds=TURN_LEASE_SECONDS),
+                                                   max_expires_at=now + timedelta(seconds=TURN_LEASE_MAX_SECONDS)))
                 else:
                     lease.token, lease.expires_at = token, now + timedelta(seconds=TURN_LEASE_SECONDS)
+                    lease.max_expires_at = now + timedelta(seconds=TURN_LEASE_MAX_SECONDS)
                 s.commit()
                 return token
         except (IntegrityError, OperationalError):
@@ -1520,7 +1525,11 @@ class ConversationRepository(_Repo):
             result = s.execute(update(ConversationTurnLeaseRow).where(
                 ConversationTurnLeaseRow.conversation_id == conversation_id,
                 ConversationTurnLeaseRow.token == token, ConversationTurnLeaseRow.expires_at > now,
-            ).values(expires_at=now + timedelta(seconds=TURN_LEASE_SECONDS)))
+                ConversationTurnLeaseRow.max_expires_at > now,
+            ).values(expires_at=case(
+                (ConversationTurnLeaseRow.max_expires_at < now + timedelta(seconds=TURN_LEASE_SECONDS),
+                 ConversationTurnLeaseRow.max_expires_at),
+                else_=now + timedelta(seconds=TURN_LEASE_SECONDS))))
             s.commit()
             return result.rowcount == 1
 
@@ -1592,6 +1601,8 @@ class ConversationRepository(_Repo):
                 if live.id != conversation_id or live.entry_count != expected_count:
                     raise ConversationBusy()
                 _check_turn_lease(s, live.id, None)
+                if live.mode == "revision" and (live.entry_count >= max_entries or live.char_count >= max_chars):
+                    raise ExerciseUnavailable("revision_full")
                 now = utcnow()
                 submission_id = new_id()
                 entry = {"kind": "submission", "submission_id": submission_id, "exercise_id": exercise_id,
@@ -1602,8 +1613,6 @@ class ConversationRepository(_Repo):
                 chars = (live.char_count or 0) + _entry_chars(entry)
                 values: dict[str, Any] = {"entries": entries, "entry_count": expected_count + 1,
                                           "char_count": chars, "updated_at": now}
-                if live.mode == "revision" and (expected_count + 1 >= max_entries or chars >= max_chars):
-                    values.update(state="closed", closed_reason="capped")
                 changed = s.execute(update(ConversationRow).where(
                     ConversationRow.id == live.id, ConversationRow.state == "live",
                     ConversationRow.entry_count == expected_count).values(**values))

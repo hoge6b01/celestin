@@ -21,6 +21,7 @@ import logging
 import traceback
 from collections.abc import AsyncIterator, Awaitable, Callable
 
+import anyio
 from fastapi import Request
 from fastapi.responses import StreamingResponse
 
@@ -82,6 +83,25 @@ async def stream_turn(
     queue: asyncio.Queue[str | None] = asyncio.Queue()
     locale = locale_of(request)
     lease_lost = asyncio.Event()
+    release_task: asyncio.Task[None] | None = None
+
+    async def release_guard() -> None:
+        nonlocal release_task
+        if on_close is None:
+            return
+
+        async def release() -> None:
+            try:
+                assert on_close is not None
+                await on_close()
+            except Exception as exc:
+                _log_failure("turn_lease_release_failed", exc)
+
+        if release_task is None:
+            release_task = asyncio.create_task(release())
+        # The pump can be cancelled while it is releasing; keep the one release
+        # running and let the outer cleanup await that same operation.
+        await asyncio.shield(release_task)
 
     async def maintain_lease() -> None:
         assert renew_lease is not None
@@ -105,6 +125,7 @@ async def stream_turn(
                 # Checked as each event is produced, so an abandoned turn stops
                 # driving the provider instead of running to completion.
                 if await request.is_disconnected():
+                    await release_guard()
                     return
                 if isinstance(event, TurnEnd) and on_complete is not None:
                     try:
@@ -147,14 +168,14 @@ async def stream_turn(
                 break
             yield frame
     finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-        if renew_task is not None:
-            renew_task.cancel()
-            await asyncio.gather(renew_task, return_exceptions=True)
-        await generator.aclose()
-        if on_close is not None:
-            try:
-                await on_close()
-            except Exception as exc:
-                _log_failure("turn_lease_release_failed", exc)
+        # Starlette cancels the response on disconnect. Shield cleanup from that
+        # cancellation and release before waiting for a slow provider to wind down.
+        with anyio.CancelScope(shield=True):
+            task.cancel()
+            if renew_task is not None:
+                renew_task.cancel()
+            await release_guard()
+            await asyncio.gather(task, return_exceptions=True)
+            if renew_task is not None:
+                await asyncio.gather(renew_task, return_exceptions=True)
+            await generator.aclose()
