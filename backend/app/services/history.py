@@ -6,7 +6,7 @@ import json
 import logging
 from typing import Any
 
-from app.api.schemas.chat import Entry, LearnerEntry, ToolEntry, TutorEntry
+from app.api.schemas.chat import Entry, LearnerEntry, SubmissionEntry, ToolEntry, TutorEntry
 from app.domain.board import clean_card
 from app.domain.language import DEFAULT_COURSE_LANGUAGE, CourseLanguage, by_language
 from app.services.tools import registry
@@ -21,12 +21,43 @@ log = logging.getLogger(__name__)
 # `ai_usage`.
 CHARS_PER_TOKEN = by_language(fr=3.2, en=4.0, nl=3.4, de=3.4)
 
+_SUBMISSION = by_language(
+    fr="Réponse à {ref} : « {answer} » — Vérificateur : {verdict} ; source : {basis}.",
+    en="Answer to {ref}: “{answer}” — Checker: {verdict}; basis: {basis}.",
+    nl="Antwoord bij {ref}: ‘{answer}’ — Controle: {verdict}; bron: {basis}.",
+    de="Antwort zu {ref}: „{answer}“ — Prüfer: {verdict}; Grundlage: {basis}.",
+)
+_SUBMISSION_REF = by_language(fr="cet exercice", en="this exercise", nl="deze opgave", de="dieser Aufgabe")
+_VERDICT = by_language(
+    fr={"correct": "correct", "incorrect": "incorrect", "unreadable": "illisible", "precision": "valeur correcte, précision insuffisante",
+        "unit_differs": "unité différente", "form_differs": "valeur correcte, forme différente", "form_unchecked": "valeur correcte, forme non vérifiée", "undecided": "indécidable"},
+    en={"correct": "correct", "incorrect": "incorrect", "unreadable": "unreadable", "precision": "value correct, insufficient precision",
+        "unit_differs": "different unit", "form_differs": "value correct, different form", "form_unchecked": "value correct, form unchecked", "undecided": "undecided"},
+    nl={"correct": "juist", "incorrect": "onjuist", "unreadable": "onleesbaar", "precision": "waarde juist, onvoldoende nauwkeurig",
+        "unit_differs": "andere eenheid", "form_differs": "waarde juist, andere vorm", "form_unchecked": "waarde juist, vorm niet gecontroleerd", "undecided": "onbeslist"},
+    de={"correct": "richtig", "incorrect": "falsch", "unreadable": "nicht lesbar", "precision": "Wert richtig, nicht genau genug",
+        "unit_differs": "andere Einheit", "form_differs": "Wert richtig, andere Form", "form_unchecked": "Wert richtig, Form nicht geprüft", "undecided": "nicht entscheidbar"},
+)
+_BASIS = by_language(
+    fr={"material": "solution du matériel", "computed": "recalcul", "both": "matériel et recalcul"},
+    en={"material": "material solution", "computed": "recomputed", "both": "material and recomputation"},
+    nl={"material": "oplossing in het materiaal", "computed": "opnieuw berekend", "both": "materiaal en berekening"},
+    de={"material": "Lösung im Material", "computed": "nachgerechnet", "both": "Material und Nachrechnung"},
+)
+
+
+def submission_text(entry: SubmissionEntry, language: CourseLanguage) -> str:
+    return _SUBMISSION[language].format(ref=entry.exercise_ref or _SUBMISSION_REF[language], answer=entry.answer,
+                                        verdict=_VERDICT[language][entry.verdict], basis=_BASIS[language][entry.basis])
+
 
 def estimate_tokens(entries: list[Entry], language: CourseLanguage = DEFAULT_COURSE_LANGUAGE) -> int:
     chars = 0
     for entry in entries:
         if isinstance(entry, ToolEntry):
             chars += len(entry.name) + len(json.dumps(entry.arguments, ensure_ascii=False))
+        elif isinstance(entry, SubmissionEntry):
+            chars += len(submission_text(entry, language))
         else:
             chars += len(entry.text)
     return int(chars / CHARS_PER_TOKEN[language])
@@ -37,7 +68,7 @@ def _split_turns(entries: list[Entry]) -> list[list[Entry]]:
     opening turn — forms its own group so a tool entry is never orphaned."""
     turns: list[list[Entry]] = []
     for entry in entries:
-        if isinstance(entry, LearnerEntry) or not turns:
+        if isinstance(entry, (LearnerEntry, SubmissionEntry)) or not turns:
             turns.append([entry])
         else:
             turns[-1].append(entry)
@@ -101,6 +132,8 @@ def to_provider_input(
     for index, entry in enumerate(kept):
         if isinstance(entry, LearnerEntry):
             items.append({"role": "user", "content": entry.text})
+        elif isinstance(entry, SubmissionEntry):
+            items.append({"role": "user", "content": submission_text(entry, ctx.language)})
         elif isinstance(entry, TutorEntry):
             if entry.text:
                 items.append({"role": "assistant", "content": entry.text})

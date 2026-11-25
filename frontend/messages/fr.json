@@ -940,5 +940,7 @@
   "usage_period_invalid": "La date de fin précède la date de début : la période n'a pas de fin.",
   "usage_status_cancelled": "Interrompu",
   "content_key_checkable": "vérifiable",
-  "content_key_review": "solution à vérifier"
+  "content_key_review": "solution à vérifier",
+  "answer_error_exercise_unavailable": "Cet exercice ne peut plus être vérifié ici.",
+  "answer_error_request_conflict": "Cette demande a déjà été utilisée pour une autre réponse."
 }

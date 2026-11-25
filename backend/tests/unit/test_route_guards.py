@@ -51,3 +51,15 @@ async def test_wrong_role_is_forbidden(settings: Settings, db_engine: Engine) ->
         assert (await ac.get("/api/auth/me")).status_code == 200
         r = await ac.get("/api/courses")
     assert r.status_code == 403 and r.json()["code"] == "forbidden"
+
+
+async def test_answer_route_requires_a_student(settings: Settings, db_engine: Engine) -> None:
+    from httpx import ASGITransport, AsyncClient
+    from tests.conftest import sign_in
+
+    app = create_app(settings, engine=db_engine)
+    _, headers = sign_in(app, email="parent@example.be", name="Parent", role="parent")
+    body = {"exercise_id": "a" * 32, "answer": "1", "source": "card", "request_id": "r"}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        assert (await client.post("/api/answers", json=body)).status_code == 401
+        assert (await client.post("/api/answers", json=body, headers=headers)).status_code == 403

@@ -130,7 +130,7 @@ async def test_a_completed_turn_is_stored_once_with_what_it_produced() -> None:
     assert [type(e).__name__ for e in hooks.completed[0]] == ["TurnStart"]
 
 
-async def test_turn_stored_is_sent_only_after_successful_store():
+async def test_turn_stored_is_sent_only_after_successful_store(caplog):
     from app.api.schemas.events import TurnEnd
 
     class Tutor:
@@ -141,10 +141,13 @@ async def test_turn_stored_is_sent_only_after_successful_store():
     async def success(produced, end):
         return ["a" * 32]
 
-    frames = [f async for f in sse_module.stream_turn(Tutor(), [], None, _Request(), success)]
+    with caplog.at_level("INFO"):
+        frames = [f async for f in sse_module.stream_turn(Tutor(), [], None, _Request(), success)]
     assert [f.splitlines()[0] for f in frames] == ["event: turn.start", "event: turn.stored", "event: turn.end"]
     assert '"exercise_ids":["' + "a" * 32 + '"]' in frames[1]
     assert '"message_id":null' in frames[1]
+    records = [record for record in caplog.records if record.message == "turn_stored"]
+    assert len(records) == 1 and records[0].exercise_count == 1
 
     async def failure(produced, end):
         raise RuntimeError("store failed")
@@ -221,3 +224,18 @@ async def test_a_stream_closed_mid_turn_cancels_the_pump_and_stores_nothing(monk
     assert tutor.closed is True
     assert hooks.completed == []
     assert not hasattr(sse_module, "settle") and not hasattr(sse_module, "_PENDING")
+
+
+async def test_stream_renews_and_releases_turn_lease_on_disconnect(monkeypatch):
+    monkeypatch.setattr(sse_module, "LEASE_RENEW_INTERVAL_S", 0.01)
+    calls = []
+    async def renew():
+        calls.append("renew")
+        return True
+    async def release():
+        calls.append("release")
+    agen = sse_module.stream_turn(_SlowTutor(5), [], None, _Request(), on_close=release, renew_lease=renew)
+    assert (await agen.__anext__()).startswith("event: turn.start")
+    await asyncio.sleep(0.04)
+    await agen.aclose()
+    assert "renew" in calls and calls[-1] == "release"

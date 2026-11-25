@@ -40,6 +40,20 @@ def test_pack_card_replaces_model_statement_and_creates_pending_presentation():
     assert "number 4" not in result.card.model_dump_json()
 
 
+def test_binding_logs_only_ids_and_codes(caplog):
+    ctx = context()
+    secret = "private material and model text"
+    with caplog.at_level("INFO"):
+        bound = show({"kind": "exercise", "title": "A", "statement": secret,
+                      "check": {"exercise": "6.1.1"}}, ctx)
+        show({"kind": "exercise", "title": "A", "statement": secret,
+              "check": {"exercise": "6.9.9"}}, ctx)
+    records = [record for record in caplog.records if record.message in {"exercise_bound", "exercise_unbound"}]
+    assert {record.message for record in records} == {"exercise_bound", "exercise_unbound"}
+    assert next(record for record in records if record.message == "exercise_bound").exercise_id == bound.card.exercise_id
+    assert all(secret not in repr(record.__dict__) and "number 4" not in repr(record.__dict__) for record in records)
+
+
 def test_choice_uses_key_options_without_exposing_answer():
     ctx = context()
     result = show({"kind": "check_question", "question": "erfunden",

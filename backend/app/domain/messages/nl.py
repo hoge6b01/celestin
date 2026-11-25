@@ -59,6 +59,8 @@ MESSAGES: dict[str, str] = {
     "conversation_closed.content_changed": "Het hoofdstuk is veranderd sinds dit gesprek. Open een nieuw gesprek om verder te gaan.",
     "conversation_full": "Dit gesprek is erg lang geworden. Open een nieuw gesprek om verder te gaan.",
     "conversation_busy": "Célestin is je al aan het antwoorden in dit gesprek.",
+    "exercise_unavailable": "Deze opgave kan hier niet meer worden nagekeken.",
+    "request_conflict": "Dit verzoek is al voor een ander antwoord gebruikt.",
     "empty_conversation_expected": "Dit gesprek is al begonnen.",
     "seance_started": "Deze les is al begonnen.",
     "seance_busy": "Célestin is je al aan het antwoorden in deze les, misschien in een ander tabblad.",

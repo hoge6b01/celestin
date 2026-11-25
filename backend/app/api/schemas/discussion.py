@@ -17,7 +17,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.api.schemas.chat import Entry, Id, Message, ToolEntry, reported_problem
+from app.api.schemas.chat import Entry, Id, Message, SubmissionEntry, ToolEntry, reported_problem
 from app.domain.locale import DEFAULT_LOCALE, Locale
 from app.domain.marker import Marker
 
@@ -33,7 +33,7 @@ class StoredEntry(_Model):
 
     model_config = ConfigDict(extra="allow")
 
-    kind: Literal["learner", "tutor", "tool"]
+    kind: Literal["learner", "tutor", "tool", "submission"]
     text: str | None = None
     name: str | None = None
     arguments: dict[str, Any] | None = None
@@ -49,6 +49,8 @@ class StoredEntry(_Model):
     ) -> StoredEntry:
         """A tool entry with what its tool says a stored call shows: its `marker`,
         rendered here in `locale`, and its extra wire `fields`. A text entry takes neither."""
+        if isinstance(entry, SubmissionEntry):
+            return cls(**entry.model_dump(mode="json", exclude_none=True))
         if isinstance(entry, ToolEntry):
             return cls(
                 kind="tool",

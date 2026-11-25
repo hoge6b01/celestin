@@ -555,6 +555,23 @@ class ConversationBusy(TutorError):
     status = 409
 
 
+class ExerciseUnavailable(TutorError):
+    code = "exercise_unavailable"
+    status = 409
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__()
+
+    def body(self, locale: Locale = DEFAULT_LOCALE) -> dict[str, Any]:
+        return {**super().body(locale), "reason": self.reason}
+
+
+class RequestConflict(TutorError):
+    code = "request_conflict"
+    status = 409
+
+
 class EmptyTurnExpected(TutorError):
     code = "empty_conversation_expected"
     status = 422

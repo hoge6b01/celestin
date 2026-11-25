@@ -940,5 +940,7 @@
   "usage_period_invalid": "Das Enddatum liegt vor dem Startdatum: Der Zeitraum hat kein Ende.",
   "usage_status_cancelled": "Unterbrochen",
   "content_key_checkable": "prüfbar",
-  "content_key_review": "Lösung prüfen"
+  "content_key_review": "Lösung prüfen",
+  "answer_error_exercise_unavailable": "Diese Aufgabe kann hier nicht mehr geprüft werden.",
+  "answer_error_request_conflict": "Diese Anfrage wurde bereits für eine andere Antwort verwendet."
 }

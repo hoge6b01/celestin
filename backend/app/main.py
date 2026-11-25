@@ -7,6 +7,8 @@ import uuid
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import Engine
@@ -183,12 +185,20 @@ def create_app(
     async def _tutor_error(request: Request, exc: TutorError) -> JSONResponse:
         return JSONResponse(status_code=exc.status, content=exc.body(locale_of(request)))
 
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error(request: Request, exc: RequestValidationError):
+        if request.url.path == "/api/answers":
+            log.info("answer_refused", extra={"reason": "invalid_body"})
+        return await request_validation_exception_handler(request, exc)
+
     app.include_router(health.router, prefix="/api")
     app.include_router(auth.router, prefix="/api")
     app.include_router(setup.router, prefix="/api")
     app.include_router(admin.router, prefix="/api")
     app.include_router(usage.router, prefix="/api")
     app.include_router(courses.router, prefix="/api")
+    from app.api.routes import answers
+    app.include_router(answers.router, prefix="/api")
     app.include_router(chat.router, prefix="/api")
     app.include_router(discussion.router, prefix="/api")
     app.include_router(seance.router, prefix="/api")

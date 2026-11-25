@@ -38,7 +38,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from app.api.schemas.chat import Entry, LearnerEntry, ToolEntry, TutorEntry
+from app.api.schemas.chat import Entry, LearnerEntry, SubmissionEntry, ToolEntry, TutorEntry
 from app.config import Settings
 from app.db.repositories import ConversationRecord, Repositories, SeanceSegment, StoredSeance, log_discarded_presentations
 from app.domain.chapter import LessonChapter
@@ -205,9 +205,10 @@ def card_loader(
 class NotebookItem:
     """One thing the cahier shows: a card, or what Célestin or the learner said."""
 
-    kind: Literal["card", "tutor", "learner"]
+    kind: Literal["card", "tutor", "learner", "submission"]
     card: dict[str, Any] | None = None
     text: str | None = None
+    submission: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -299,9 +300,13 @@ class SeanceService:
         """The turn, and what the model reads for it (D4): the live séance, then the
         message. `message is None` opens the lesson and is only valid while the séance
         is empty or there is none: a séance with something in it is restored instead (D6)."""
-        record = self.current(user_id, chapter, progress)
+        live = self.live(user_id, chapter)
+        pending_response = (message is None and live is not None and conversations.is_full(live, self._settings)
+                            and bool(live.entries) and live.entries[-1].get("kind") == "submission")
+        # Preserve the submission for the immediate tutor reply, including a retry after provider failure.
+        record = live if pending_response else self.current(user_id, chapter, progress)
         stored = conversations.stored_entries(record) if record is not None else []
-        added = conversations.opening(stored, message, SeanceStarted)
+        added = conversations.opening(stored, message, SeanceStarted, after_submission=True)
         completed = record is not None and _completes(stored, record.section_id)
         return self._turn(user_id, chapter, record, lambda: completed, added), [*stored, *added]
 
@@ -325,7 +330,7 @@ class SeanceService:
         )
 
     def store(self, turn: SeanceTurn, entries: list[Entry],
-              presentations: tuple[PendingPresentation, ...] = ()) -> list[StoredSeance]:
+              presentations: tuple[PendingPresentation, ...] = (), lease_token: str | None = None) -> list[StoredSeance]:
         """One write, after the turn ended or was reported (D3, D7), cut by the split rule."""
         if not entries:
             log_discarded_presentations(presentations, set(), "parcours")
@@ -340,6 +345,7 @@ class SeanceService:
                 expected_count=turn.expected_count,
                 segments=segments,
                 presentations=presentations,
+                lease_token=lease_token,
             )
         except Exception as exc:
             # The turn reached the learner but is lost to the store: logged by name, never by content.
@@ -443,6 +449,8 @@ class SeanceService:
                 if isinstance(entry, (TutorEntry, LearnerEntry)):
                     if entry.text.strip():
                         items.append(NotebookItem(kind=entry.kind, text=entry.text))
+                elif isinstance(entry, SubmissionEntry):
+                    items.append(NotebookItem(kind="submission", submission=entry.model_dump(mode="json", exclude_none=True)))
                 elif (card := conversations.card_of(entry)) is not None:
                     items.append(NotebookItem(kind="card", card=clean_card(card)))
         sections = [

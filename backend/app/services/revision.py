@@ -234,16 +234,17 @@ class RevisionService:
         """`(what the model reads, what the turn adds)`. `message is None` opens the révision, only while it is
         empty: Célestin speaks first."""
         stored = conversations.stored_entries(conversation)
-        added = conversations.opening(stored, message, RevisionStarted)
+        added = conversations.opening(stored, message, RevisionStarted, after_submission=True)
         return [*stored, *added], added
 
-    def append(self, conversation: ConversationRecord, entries: list[Entry], presentations=()) -> ConversationRecord | None:
+    def append(self, conversation: ConversationRecord, entries: list[Entry], presentations=(),
+               lease_token: str | None = None) -> ConversationRecord | None:
         """One write, after the turn ended: the discussion's policy (a stopped or failed turn stores nothing), with
         the turn's results read from its stored `record_result` calls, in the same transaction (D6: a result never
         exists without its stored call). Another turn stored first is the révision's `409 conversation_busy`."""
         results = turn_results(conversation, entries)
         try:
-            after = conversations.append(self._repos, self._settings, conversation, entries, results, presentations)
+            after = conversations.append(self._repos, self._settings, conversation, entries, results, presentations, lease_token)
         except ConversationBusy:
             raise RevisionBusy() from None
         for result in results:

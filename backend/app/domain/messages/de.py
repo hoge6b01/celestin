@@ -59,6 +59,8 @@ MESSAGES: dict[str, str] = {
     "conversation_closed.content_changed": "Das Kapitel hat sich seit diesem Gespräch geändert. Beginn ein neues Gespräch, um weiterzumachen.",
     "conversation_full": "Dieses Gespräch ist sehr lang geworden. Beginn ein neues Gespräch, um weiterzumachen.",
     "conversation_busy": "Célestin antwortet dir in diesem Gespräch schon.",
+    "exercise_unavailable": "Diese Aufgabe kann hier nicht mehr geprüft werden.",
+    "request_conflict": "Diese Anfrage wurde bereits für eine andere Antwort verwendet.",
     "empty_conversation_expected": "Dieses Gespräch hat schon begonnen.",
     "seance_started": "Diese Sitzung hat schon begonnen.",
     "seance_busy": "Célestin antwortet dir in dieser Sitzung schon, vielleicht in einem anderen Tab.",

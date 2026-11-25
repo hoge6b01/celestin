@@ -940,5 +940,7 @@
   "usage_period_invalid": "De einddatum ligt voor de begindatum: de periode heeft geen einde.",
   "usage_status_cancelled": "Onderbroken",
   "content_key_checkable": "controleerbaar",
-  "content_key_review": "oplossing nakijken"
+  "content_key_review": "oplossing nakijken",
+  "answer_error_exercise_unavailable": "Deze opgave kan hier niet meer worden nagekeken.",
+  "answer_error_request_conflict": "Dit verzoek is al voor een ander antwoord gebruikt."
 }

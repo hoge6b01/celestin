@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from dataclasses import asdict, dataclass, fields, replace
+from dataclasses import asdict, dataclass, field, fields, replace
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -32,17 +32,19 @@ from sqlalchemy import (
     select,
     update,
 )
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session, defer, sessionmaker
 
 from app.db.base import as_utc, utcnow
 from app.db.models import (
     AiUsageRow,
+    AnswerSubmissionRow,
     AppSettingRow,
     AuthoringRunRow,
     ChapterUploadRow,
     ChapterRow,
     ConversationRow,
+    ConversationTurnLeaseRow,
     CourseRow,
     ExercisePresentationRow,
     ProgressRow,
@@ -52,11 +54,17 @@ from app.db.models import (
 )
 from app.domain.chapter import ChapterRecord, CourseRecord, CourseWithChapters, OwnedChapter, RunUsage
 from app.domain.answers.presentations import PendingPresentation
+from app.domain.answers.kinds import Checked
 from app.domain.content import ValidContent
 from app.domain.errors import (
     AuthoringRunning,
     ChapterLimit,
     ConversationBusy,
+    ExerciseUnavailable,
+    Forbidden,
+    NotFound,
+    RequestConflict,
+    TutorError,
     CourseLimit,
     EmailTaken,
     LastAdmin,
@@ -71,6 +79,22 @@ from app.domain.usage import UsageEntry
 from app.domain.user import Role, User
 
 log = logging.getLogger(__name__)
+
+
+def _begin_guarded_write(s: Session) -> None:
+    """Serialize the read-and-write guard on SQLite; row locks do it on PostgreSQL."""
+    if s.get_bind().dialect.name == "sqlite":
+        s.connection().exec_driver_sql("BEGIN IMMEDIATE")
+
+
+TURN_LEASE_SECONDS = 120
+
+
+def _check_turn_lease(s: Session, conversation_id: str, token: str | None) -> None:
+    lease = s.get(ConversationTurnLeaseRow, conversation_id)
+    active = lease is not None and as_utc(lease.expires_at) > utcnow()
+    if (token is None and active) or (token is not None and (not active or lease.token != token)):
+        raise ConversationBusy()
 
 
 def new_id() -> str:
@@ -1309,7 +1333,77 @@ def _entry_chars(entry: dict[str, Any]) -> int:
     text = entry.get("text")
     if isinstance(text, str):
         return len(text)
+    if entry.get("kind") == "submission":
+        return len(entry.get("answer") or "")
     return len(json.dumps(entry.get("arguments") or {}, ensure_ascii=False))
+
+
+@dataclass(frozen=True)
+class PresentationRecord:
+    id: str
+    user_id: str
+    course_id: str
+    chapter_id: str
+    section_id: str
+    mode: str
+    content_version: int
+    conversation_id: str | None
+    binding: dict[str, Any] = field(repr=False)
+    status: str
+
+
+@dataclass(frozen=True)
+class SubmissionRecord:
+    id: str
+    user_id: str
+    presentation_id: str
+    request_id: str
+    source: str
+    answer: str = field(repr=False)
+    verdict: str
+    basis: str
+    reason: str | None
+    expected: str | None
+
+
+def _submission(row: AnswerSubmissionRow) -> SubmissionRecord:
+    return SubmissionRecord(row.id, row.user_id, row.presentation_id, row.request_id, row.source,
+                            row.answer, row.verdict, row.basis, row.reason, row.expected)
+
+
+def _idempotent(row: AnswerSubmissionRow, presentation_id: str, answer: str, source: str) -> SubmissionRecord:
+    if (row.presentation_id, row.answer, row.source) != (presentation_id, answer, source):
+        raise RequestConflict()
+    return _submission(row)
+
+
+def _live_for_presentation(s: Session, item: ExercisePresentationRow, *, lock: bool = False) -> tuple[ConversationRow | None, str | None]:
+    chapter_query = select(ChapterRow).where(ChapterRow.id == item.chapter_id)
+    chapter = s.scalar(chapter_query.with_for_update() if lock else chapter_query)
+    if chapter is None or chapter.content_version != item.content_version:
+        return None, "content_changed"
+    if item.conversation_id is None:
+        return None, "reset"
+    if item.mode == "parcours":
+        query = select(ConversationRow).where(
+            ConversationRow.user_id == item.user_id, ConversationRow.chapter_id == item.chapter_id,
+            ConversationRow.mode == "parcours", ConversationRow.state == "live")
+        live = s.scalar(query.with_for_update() if lock else query)
+        if not live or live.content_version != item.content_version or live.section_id != item.section_id:
+            return None, "section_changed"
+        return live, None
+    if item.mode != "revision":
+        return None, "wrong_mode"
+    query = select(ConversationRow).where(ConversationRow.id == item.conversation_id)
+    live = s.scalar(query.with_for_update() if lock else query)
+    if not live or live.user_id != item.user_id or live.course_id != item.course_id or live.mode != "revision" or live.state != "live" or not live.scope:
+        return None, "revision_closed"
+    for scope in live.scope:
+        query = select(ChapterRow).where(ChapterRow.id == scope.get("chapter_id"))
+        scoped = s.scalar(query.with_for_update() if lock else query)
+        if scoped is None or scoped.content_version != scope.get("content_version"):
+            return None, "content_changed"
+    return live, None
 
 
 @dataclass(frozen=True)
@@ -1399,6 +1493,44 @@ class ConversationRepository(_Repo):
             row = s.scalar(select(ConversationRow).where(*where, ConversationRow.state == "live"))
             return _conversation(row) if row else None
 
+    def acquire_turn(self, user_id: str, conversation_id: str, expected_count: int) -> str:
+        token, now = new_id(), utcnow()
+        try:
+            with self._factory() as s:
+                _begin_guarded_write(s)
+                row = s.scalar(select(ConversationRow).where(ConversationRow.id == conversation_id).with_for_update())
+                if row is None or row.user_id != user_id or row.state != "live" or row.entry_count != expected_count:
+                    raise ConversationBusy()
+                lease = s.get(ConversationTurnLeaseRow, conversation_id)
+                if lease is not None and as_utc(lease.expires_at) > now:
+                    raise ConversationBusy()
+                if lease is None:
+                    s.add(ConversationTurnLeaseRow(conversation_id=conversation_id, token=token,
+                                                   expires_at=now + timedelta(seconds=TURN_LEASE_SECONDS)))
+                else:
+                    lease.token, lease.expires_at = token, now + timedelta(seconds=TURN_LEASE_SECONDS)
+                s.commit()
+                return token
+        except (IntegrityError, OperationalError):
+            raise ConversationBusy() from None
+
+    def renew_turn(self, conversation_id: str, token: str) -> bool:
+        now = utcnow()
+        with self._factory() as s:
+            result = s.execute(update(ConversationTurnLeaseRow).where(
+                ConversationTurnLeaseRow.conversation_id == conversation_id,
+                ConversationTurnLeaseRow.token == token, ConversationTurnLeaseRow.expires_at > now,
+            ).values(expires_at=now + timedelta(seconds=TURN_LEASE_SECONDS)))
+            s.commit()
+            return result.rowcount == 1
+
+    def release_turn(self, conversation_id: str, token: str) -> None:
+        with self._factory() as s:
+            s.execute(delete(ConversationTurnLeaseRow).where(
+                ConversationTurnLeaseRow.conversation_id == conversation_id,
+                ConversationTurnLeaseRow.token == token))
+            s.commit()
+
     def presentation_eligibility(self, user_id: str, ids: Sequence[str]) -> dict[str, tuple[bool, str | None]]:
         """Resolve ids for their owner against current content and the live conversation."""
         if not ids:
@@ -1408,32 +1540,95 @@ class ConversationRepository(_Repo):
                 ExercisePresentationRow.user_id == user_id, ExercisePresentationRow.id.in_(ids))).all()
             results = {}
             for item in rows:
-                chapter = s.get(ChapterRow, item.chapter_id)
-                if chapter is None or chapter.content_version != item.content_version:
-                    results[item.id] = (False, "content_changed")
-                    continue
-                if item.conversation_id is None:
-                    results[item.id] = (False, "reset")
-                    continue
-                if item.mode == "parcours":
-                    live = s.scalar(select(ConversationRow).where(
-                        ConversationRow.user_id == user_id, ConversationRow.chapter_id == item.chapter_id,
-                        ConversationRow.mode == "parcours", ConversationRow.state == "live"))
-                    eligible = bool(live and live.content_version == item.content_version and
-                                    live.section_id == item.section_id)
-                    results[item.id] = (eligible, None if eligible else "section_changed")
-                else:
-                    live = s.get(ConversationRow, item.conversation_id)
-                    eligible = bool(live and live.user_id == user_id and live.course_id == item.course_id and
-                                    live.mode == "revision" and live.state == "live" and live.scope)
-                    if eligible:
-                        for scope in live.scope or []:
-                            scoped = s.get(ChapterRow, scope.get("chapter_id"))
-                            if scoped is None or scoped.content_version != scope.get("content_version"):
-                                eligible = False
-                                break
-                    results[item.id] = (eligible, None if eligible else "revision_closed")
+                live, reason = _live_for_presentation(s, item)
+                results[item.id] = (live is not None, reason)
             return results
+
+    def submission_by_request(self, user_id: str, request_id: str) -> SubmissionRecord | None:
+        with self._factory() as s:
+            row = s.scalar(select(AnswerSubmissionRow).where(
+                AnswerSubmissionRow.user_id == user_id, AnswerSubmissionRow.request_id == request_id))
+            return _submission(row) if row else None
+
+    def presentation_for_submission(self, user_id: str, exercise_id: str) -> tuple[PresentationRecord, ConversationRecord]:
+        with self._factory() as s:
+            row = s.get(ExercisePresentationRow, exercise_id)
+            if row is None:
+                raise NotFound()
+            if row.user_id != user_id:
+                raise Forbidden()
+            live, reason = _live_for_presentation(s, row)
+            if live is None:
+                raise ExerciseUnavailable(reason or "unavailable")
+            presentation = PresentationRecord(row.id, row.user_id, row.course_id, row.chapter_id, row.section_id,
+                                              row.mode, row.content_version, row.conversation_id,
+                                              dict(row.binding), row.status)
+            return presentation, _conversation(live)
+
+    def store_submission(self, user_id: str, exercise_id: str, request_id: str, answer: str, source: str,
+                         checked: Checked, conversation_id: str, expected_count: int,
+                         *, max_entries: int, max_chars: int) -> SubmissionRecord:
+        """Atomically guard the live transcript and insert the matching submission."""
+        def existing(s: Session) -> AnswerSubmissionRow | None:
+            return s.scalar(select(AnswerSubmissionRow).where(
+                AnswerSubmissionRow.user_id == user_id, AnswerSubmissionRow.request_id == request_id))
+
+        try:
+            with self._factory() as s:
+                _begin_guarded_write(s)
+                if row := existing(s):
+                    return _idempotent(row, exercise_id, answer, source)
+                item = s.scalar(select(ExercisePresentationRow).where(
+                    ExercisePresentationRow.id == exercise_id).with_for_update())
+                if row := existing(s):
+                    return _idempotent(row, exercise_id, answer, source)
+                if item is None:
+                    raise NotFound()
+                if item.user_id != user_id:
+                    raise Forbidden()
+                live, reason = _live_for_presentation(s, item, lock=True)
+                if live is None:
+                    raise ExerciseUnavailable(reason or "unavailable")
+                if live.id != conversation_id or live.entry_count != expected_count:
+                    raise ConversationBusy()
+                _check_turn_lease(s, live.id, None)
+                now = utcnow()
+                submission_id = new_id()
+                entry = {"kind": "submission", "submission_id": submission_id, "exercise_id": exercise_id,
+                         "answer": answer, "verdict": checked.verdict, "basis": checked.basis,
+                         "reason": checked.reason, "expected": checked.expected,
+                         "exercise_ref": item.binding.get("exercise")}
+                entries = list(live.entries or []) + [entry]
+                chars = (live.char_count or 0) + _entry_chars(entry)
+                values: dict[str, Any] = {"entries": entries, "entry_count": expected_count + 1,
+                                          "char_count": chars, "updated_at": now}
+                if live.mode == "revision" and (expected_count + 1 >= max_entries or chars >= max_chars):
+                    values.update(state="closed", closed_reason="capped")
+                changed = s.execute(update(ConversationRow).where(
+                    ConversationRow.id == live.id, ConversationRow.state == "live",
+                    ConversationRow.entry_count == expected_count).values(**values))
+                if changed.rowcount != 1:
+                    raise ConversationBusy()
+                row = AnswerSubmissionRow(id=submission_id, user_id=user_id, presentation_id=exercise_id,
+                    request_id=request_id, source=source, answer=answer, verdict=checked.verdict,
+                    basis=checked.basis, reason=checked.reason, expected=checked.expected, created_at=now)
+                s.add(row)
+                s.flush()
+                result = _submission(row)
+                s.commit()
+                return result
+        except (IntegrityError, OperationalError, ConversationBusy):
+            # A concurrent identical request can have committed while this one waited.
+            try:
+                with self._factory() as retry:
+                    if row := existing(retry):
+                        return _idempotent(row, exercise_id, answer, source)
+            except SQLAlchemyError:
+                raise TutorError() from None
+            raise ConversationBusy() from None
+        except SQLAlchemyError:
+            # A database exception can include the answer in its SQL parameters.
+            raise TutorError() from None
 
     def _get(self, conversation_id: str, where: tuple[ColumnElement[bool], ...]) -> ConversationRecord | None:
         with self._factory() as s:
@@ -1508,6 +1703,7 @@ class ConversationRepository(_Repo):
         cards: int = 0,
         results: Sequence[NewResult] = (),
         presentations: Sequence[PendingPresentation] = (),
+        lease_token: str | None = None,
     ) -> ConversationRecord:
         """One transaction, so a turn lands whole or not at all (007 NFR 4.4.1).
 
@@ -1520,9 +1716,11 @@ class ConversationRepository(_Repo):
         """
         now = utcnow()
         with self._factory() as s:
-            row = s.get(ConversationRow, conversation_id)
+            _begin_guarded_write(s)
+            row = s.scalar(select(ConversationRow).where(ConversationRow.id == conversation_id).with_for_update())
             if row is None or row.entry_count != expected_count:
                 raise ConversationBusy()
+            _check_turn_lease(s, conversation_id, lease_token)
             _extend(row, entries, cards, now)
             added: set[str] = set()
             if presentations:
@@ -1593,6 +1791,7 @@ class ConversationRepository(_Repo):
         expected_count: int,
         segments: list[SeanceSegment],
         presentations: Sequence[PendingPresentation] = (),
+        lease_token: str | None = None,
     ) -> list[StoredSeance]:
         """A parcours turn, cut by the split rule, in one transaction (spec 018 D3).
 
@@ -1609,12 +1808,14 @@ class ConversationRepository(_Repo):
         added: set[str] = set()
         try:
             with self._factory() as s:
+                _begin_guarded_write(s)
                 for index, segment in enumerate(segments):
                     row: ConversationRow | None = None
                     if index == 0 and live_id is not None:
-                        row = s.get(ConversationRow, live_id)
+                        row = s.scalar(select(ConversationRow).where(ConversationRow.id == live_id).with_for_update())
                         if row is None or row.state != "live" or row.entry_count != expected_count:
                             raise ConversationBusy()
+                        _check_turn_lease(s, row.id, lease_token)
                         if row.section_id is None and segment.section_id is not None:
                             row.section_id = segment.section_id  # a fresh row adopts its section
                     else:

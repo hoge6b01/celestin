@@ -16,7 +16,7 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
-from app.api.schemas.chat import Entry, LearnerEntry, ToolEntry, TutorEntry, stored_form
+from app.api.schemas.chat import Entry, LearnerEntry, SubmissionEntry, ToolEntry, TutorEntry, stored_form
 from app.api.schemas.events import (
     BoardClearEvent,
     BoardSetEvent,
@@ -165,12 +165,13 @@ def is_full(conversation: ConversationRecord, settings: Settings) -> bool:
     )
 
 
-def opening(stored: list[Entry], message: str | None, started: type[TutorError]) -> list[Entry]:
+def opening(stored: list[Entry], message: str | None, started: type[TutorError],
+            *, after_submission: bool = False) -> list[Entry]:
     """What a turn adds before what it produces. `message is None` opens the row, valid
     only while it is empty (Célestin speaks first); otherwise `started` is raised, each
     mode with its own words. A message is a learner entry."""
     if message is None:
-        if stored:
+        if stored and not (after_submission and isinstance(stored[-1], SubmissionEntry)):
             raise started()
         return []
     return [LearnerEntry(kind="learner", text=message)]
@@ -224,6 +225,7 @@ def append(
     entries: list[Entry],
     results: Sequence[NewResult] = (),
     presentations: Sequence[PendingPresentation] = (),
+    lease_token: str | None = None,
 ) -> ConversationRecord | None:
     """One write, after the turn ended (007 NFR 4.4.1): a discussion's or a révision's turn, `[learner?,
     *produced]`, appended whole under the optimistic guard, with a révision's results (spec 020 D6) in the same
@@ -243,6 +245,7 @@ def append(
             cards=card_count(entries),
             results=results,
             presentations=presentations,
+            lease_token=lease_token,
         )
     except Exception as exc:
         # The turn reached the learner but is lost to the store: the one case

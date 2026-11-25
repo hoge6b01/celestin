@@ -940,5 +940,7 @@
   "usage_period_invalid": "The end date is before the start date: the period has no end.",
   "usage_status_cancelled": "Interrupted",
   "content_key_checkable": "checkable",
-  "content_key_review": "solution needs review"
+  "content_key_review": "solution needs review",
+  "answer_error_exercise_unavailable": "This exercise can no longer be checked here.",
+  "answer_error_request_conflict": "This request was already used for another answer."
 }

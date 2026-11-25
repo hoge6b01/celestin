@@ -51,13 +51,17 @@ class SeanceReportRequest(ReportedTurn):
 class NotebookItem(_Model):
     model_config = ConfigDict(extra="forbid", from_attributes=True)
 
-    kind: Literal["card", "tutor", "learner"]
+    kind: Literal["card", "tutor", "learner", "submission"]
     card: dict[str, Any] | None = None
     text: str | None = None
+    submission: dict[str, Any] | None = None
 
     @model_serializer(mode="wrap")
     def _shape(self, handler: Any) -> dict[str, Any]:
         data = handler(self)
+        if self.kind == "submission":
+            return data["submission"]
+        data.pop("submission", None)
         data.pop("text" if self.kind == "card" else "card", None)
         return data
 

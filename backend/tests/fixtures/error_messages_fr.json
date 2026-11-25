@@ -901,5 +901,27 @@
       ],
       {}
     ]
+  },
+  {
+    "key": "exercise_unavailable",
+    "params": {},
+    "fr": "Cet exercice ne peut plus être vérifié ici.",
+    "make": [
+      "ExerciseUnavailable",
+      [
+        "content_changed"
+      ],
+      {}
+    ]
+  },
+  {
+    "key": "request_conflict",
+    "params": {},
+    "fr": "Cette demande a déjà été utilisée pour une autre réponse.",
+    "make": [
+      "RequestConflict",
+      [],
+      {}
+    ]
   }
 ]

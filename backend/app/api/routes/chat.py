@@ -49,17 +49,29 @@ async def chat(
         turn, read = seances.open_turn(user.id, chapter, ctx.progress, payload.message)
         ctx.presentation_section = turn.section_id
         # Only the turn's ids and counts outlive this: the parsed transcript is dropped with `read`.
-        return ctx, turn, tutor.build_input(chapter, read, ctx)
+        items = tutor.build_input(chapter, read, ctx)
+        lease = (repos.conversations.acquire_turn(user.id, turn.live_id, turn.expected_count)
+                 if turn.live_id is not None else None)
+        return ctx, turn, items, lease
 
-    ctx, turn, items = await run_in_threadpool(prepare)
+    ctx, turn, items, lease = await run_in_threadpool(prepare)
 
     async def store(produced: list[TurnEvent], _: TurnEnd) -> list[str]:
         """One write, after the turn ended (spec 018 D3). A provider failure, a
         disconnect or a stop never reaches here (D7)."""
         await run_in_threadpool(seances.store, turn, [*turn.added, *entries_from_events(produced)],
-                                tuple(ctx.presentations))
+                                tuple(ctx.presentations), lease)
         ids = [presentation.id for presentation in ctx.presentations]
         eligibility = await run_in_threadpool(repos.conversations.presentation_eligibility, user.id, ids)
         return [ident for ident in ids if eligibility.get(ident, (False, None))[0]]
 
-    return turn_response(tutor, items, ctx, request, on_complete=store)
+    async def release() -> None:
+        if turn.live_id is not None and lease is not None:
+            await run_in_threadpool(repos.conversations.release_turn, turn.live_id, lease)
+
+    async def renew() -> bool:
+        return await run_in_threadpool(repos.conversations.renew_turn, turn.live_id, lease)
+
+    return turn_response(tutor, items, ctx, request, on_complete=store,
+                         on_close=release if lease is not None else None,
+                         renew_lease=renew if lease is not None else None)

@@ -155,17 +155,25 @@ async def revision_turn(
         opened = revisions.open_revision(user.id, course, payload.revision_id)
         read, added = revisions.turn_entries(opened.conversation, payload.message)
         ctx = revision_context(user, course, opened)
-        return opened.conversation, ctx, added, tutor.build_revision_input(course.subject, read, ctx)
+        items = tutor.build_revision_input(course.subject, read, ctx)
+        lease = repos.conversations.acquire_turn(user.id, opened.conversation.id, opened.conversation.entry_count)
+        return opened.conversation, ctx, added, items, lease
 
-    conversation, ctx, added, items = await run_in_threadpool(prepare)
+    conversation, ctx, added, items, lease = await run_in_threadpool(prepare)
 
     async def store(produced: list[TurnEvent], _: TurnEnd) -> list[str]:
         """One write, after the turn ended, with the turn's results: a provider failure or a disconnect never
         reaches here, so nothing half-finished is stored, and no result without its call (D6)."""
         entries = [*added, *entries_from_events(produced)]
-        await run_in_threadpool(revisions.append, conversation, entries, tuple(ctx.presentations))
+        await run_in_threadpool(revisions.append, conversation, entries, tuple(ctx.presentations), lease)
         ids = [presentation.id for presentation in ctx.presentations]
         eligibility = await run_in_threadpool(repos.conversations.presentation_eligibility, user.id, ids)
         return [ident for ident in ids if eligibility.get(ident, (False, None))[0]]
 
-    return turn_response(tutor, items, ctx, request, on_complete=store)
+    async def release() -> None:
+        await run_in_threadpool(repos.conversations.release_turn, conversation.id, lease)
+
+    async def renew() -> bool:
+        return await run_in_threadpool(repos.conversations.renew_turn, conversation.id, lease)
+
+    return turn_response(tutor, items, ctx, request, on_complete=store, on_close=release, renew_lease=renew)

@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError,
 
 from app.config import get_settings
 from app.domain.board import BoardCard, read_card
+from app.domain.answers.kinds import Basis, Verdict
 from app.domain.progress import Progress
 from app.domain.revision import Outcome
 
@@ -32,6 +33,18 @@ class LearnerEntry(_Model):
 class TutorEntry(_Model):
     kind: Literal["tutor"]
     text: str
+
+
+class SubmissionEntry(_Model):
+    kind: Literal["submission"] = "submission"
+    submission_id: str
+    exercise_id: str
+    answer: Annotated[str, Field(min_length=1, max_length=200)]
+    verdict: Verdict
+    basis: Basis
+    reason: str | None = None
+    expected: str | None = None
+    exercise_ref: str | None = None
 
 
 class ToolEntry(_Model):
@@ -74,7 +87,7 @@ class ToolEntry(_Model):
         return name in self.model_fields_set
 
 
-Entry = Annotated[Union[LearnerEntry, TutorEntry, ToolEntry], Field(discriminator="kind")]
+Entry = Annotated[Union[LearnerEntry, TutorEntry, ToolEntry, SubmissionEntry], Field(discriminator="kind")]
 
 
 # What a reported entry may weigh (spec 018 D10). A model turn's entries are bounded by
@@ -98,6 +111,8 @@ _CARD = TypeAdapter(BoardCard)
 def reported_problem(entry: Entry) -> str | None:
     """Why a reported entry cannot be stored, or None. Shape only: what needs the chapter
     (its section ids, the tools its mode offers) is checked by the service."""
+    if isinstance(entry, SubmissionEntry):
+        return "submission entries are server-owned"
     if isinstance(entry, (LearnerEntry, TutorEntry)):
         return f"text over {REPORTED_TEXT_MAX} characters" if len(entry.text) > REPORTED_TEXT_MAX else None
     if len(json.dumps(entry.arguments, ensure_ascii=False)) > REPORTED_ARGUMENTS_MAX:

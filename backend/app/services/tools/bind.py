@@ -1,6 +1,7 @@
 """Bind a board card to a material key or a certified task, never exposing the key."""
 from __future__ import annotations
 
+import logging
 import re
 from uuid import uuid4
 
@@ -12,6 +13,7 @@ from app.domain.board import BoundCheckQuestionCard, BoundExerciseCard, CheckQue
 from app.domain.language import by_language
 from app.services.tools.context import TurnContext
 
+log = logging.getLogger(__name__)
 
 _UNBOUND = by_language(
     fr="Cette question ne peut pas être vérifiée automatiquement : {reason}. Accompagne sans porter de jugement.",
@@ -58,6 +60,8 @@ def bind(card: ExerciseCard | CheckQuestionCard, ctx: TurnContext):
     if not ctx.bind_checks:
         return plain, None
     def unbound(reason: str):
+        log.info("exercise_unbound", extra={"user_id": ctx.user_id, "chapter_id": ctx.chapter_id,
+                                            "mode": ctx.mode, "reason": reason})
         return plain, _UNBOUND[ctx.language].format(reason=_REASONS[ctx.language][reason])
 
     if not ctx.course_id or ctx.mode not in ("parcours", "revision"):
@@ -95,6 +99,8 @@ def bind(card: ExerciseCard | CheckQuestionCard, ctx: TurnContext):
         else:
             data.update(statement=statement, drawing=None)
         if key.status == "needs_review":
+            log.info("exercise_unbound", extra={"user_id": ctx.user_id, "chapter_id": chapter_id,
+                                                "mode": ctx.mode, "reason": "needs_review"})
             return bound_cls.model_validate({**data, "status": "needs_review"}), _REVIEW[ctx.language]
         status, binding = key.status, {"exercise": check.exercise}
     else:
@@ -117,4 +123,6 @@ def bind(card: ExerciseCard | CheckQuestionCard, ctx: TurnContext):
                                       "rule": {"mode": rule.mode, "round": rule.round}}
     exercise_id = uuid4().hex
     ctx.presentations.append(PendingPresentation(exercise_id, ctx.course_id, chapter_id, section_id, version, binding, status))
+    log.info("exercise_bound", extra={"user_id": ctx.user_id, "chapter_id": chapter_id,
+                                      "exercise_id": exercise_id, "mode": ctx.mode, "status": status})
     return bound_cls.model_validate({**data, "exercise_id": exercise_id, "status": status}), None

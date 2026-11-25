@@ -33,6 +33,21 @@ def test_answer_checker_migration_up_and_down(tmp_path) -> None:
     assert not {"exercise_presentations", "answer_submissions"} & set(inspect(make_engine(url)).get_table_names())
 
 
+def test_submission_response_and_turn_lease_migration_up_and_down(tmp_path) -> None:
+    from sqlalchemy import inspect
+
+    url = f"sqlite:///{tmp_path / 'submission.db'}"
+    command.upgrade(alembic_config(url), "0015")
+    command.upgrade(alembic_config(url), "0016")
+    inspector = inspect(make_engine(url))
+    assert "conversation_turn_leases" in inspector.get_table_names()
+    assert "expected" in {column["name"] for column in inspector.get_columns("answer_submissions")}
+    command.downgrade(alembic_config(url), "0015")
+    inspector = inspect(make_engine(url))
+    assert "conversation_turn_leases" not in inspector.get_table_names()
+    assert "expected" not in {column["name"] for column in inspector.get_columns("answer_submissions")}
+
+
 @pytest.mark.parametrize("deleted", ["users", "courses", "chapters"])
 def test_answer_checker_constraints_and_cascades(repos, db_engine, deleted) -> None:
     from sqlalchemy import text

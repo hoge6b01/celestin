@@ -128,23 +128,23 @@ streams `turn.stored {exercise_ids: [id]}`; the séance read endpoint returns th
   révision read endpoints. Tests: rollover, return to section, content change, reset, closed
   révision, foreign user.
 
-## Phase 5 — Submissions
+## Phase 5 — Submissions (complete)
 
 **Goal:** a submitted answer is checked at once, stored with a transcript entry, and Célestin
 reacts on the next turn. **Verify:** with the fake provider: submit `374` to a bound card →
 response `correct`/`material`; resubmit the same request id → same response, one row; the next
 turn's model input contains the submission line in German.
 
-- [ ] 5.1 `services/answers.py` + `POST /api/answers` (design 3.11): resolve and authorise,
+- [x] 5.1 `services/answers.py` + `POST /api/answers` (design 3.11): resolve and authorise,
   idempotency on `(user_id, request_id)`, `check()` in a worker with its time limit, one transaction
   (submission + `submission` transcript entry under the optimistic guard), error codes of design §5,
   `voice` → 422. Tests: `test_answers_route.py`, `test_route_guards.py`.
-- [ ] 5.2 `submission` entry: schema, `history.to_provider_input` rendering per course language
+- [x] 5.2 `submission` entry: schema, `history.to_provider_input` rendering per course language
   (verdict and basis words, never a key), notebook and séance reads include it. Tests:
   `test_model_input_wall*.py`, `test_language_is_passed.py`, history rendering goldens.
-- [ ] 5.3 Message-less turn after a submission: `seances.open_turn` and the révision turn accept
+- [x] 5.3 Message-less turn after a submission: `seances.open_turn` and the révision turn accept
   `message: null` when the last stored entry is a submission. Tests: chat and révision route tests.
-- [ ] 5.4 Logs `answer_checked`, `answer_refused`, `exercise_bound`, `exercise_unbound`,
+- [x] 5.4 Logs `answer_checked`, `answer_refused`, `exercise_bound`, `exercise_unbound`,
   `turn_stored` (ids and codes only). Tests: log assertions without content.
 
 ## Phase 6 — Frontend
@@ -197,6 +197,19 @@ and a variant in the card, and sees verdicts with their source.
 ## Deviations
 
 Recorded here during implementation and reported to the owner at the end.
+
+- Phase 5, design §§3.10–3.11: migration `0016` adds the nullable expected-form example to
+  `answer_submissions`, so the same request returns the identical response even after content
+  changes. It also adds renewable conversation turn leases: a submission cannot overtake a live
+  tutor turn, the transcript guard is serialized across workers, and expired leases recover after
+  a crash. The lease holds no answer, key or material; it is renewed every 30 seconds and expires
+  after 120 seconds. The stored transcript entry also carries the optional example and exercise
+  reference, so replay and course-language model input do not need a stale material key.
+- Phase 5, design §3.11: when a submission itself fills a parcours séance, rollover is deferred
+  until its immediate message-less tutor reply has been stored. This preserves that submission in
+  the tutor's input, including after a failed tutor turn, without duplicating the transcript entry.
+- Phase 5 deliberately extends `error_messages_fr.json` with the new `exercise_unavailable` and
+  `request_conflict` errors; every previously pinned French message remains unchanged.
 
 - Phase 3, design §3.8: statement cuts also stop before a procedure/method line, because it can
   expose a calculation; named parts retain their enclosing subquestion's statement. A unit-bearing

@@ -308,10 +308,14 @@ def _check(key: object, answer: str, language: CourseLanguage, basis: Basis) -> 
     return Checked("undecided", "expression", basis, reason="expression_class")
 
 
+def key_kind(key: object) -> str:
+    return {NumberKey: "number", ChoiceKey: "choice", WordKey: "word", MappingKey: "mapping",
+            SetKey: "set", PointKey: "point", IntervalKey: "interval"}.get(type(key), "expression")
+
+
 def check(key: object, answer: str, language: CourseLanguage, basis: Basis = "material") -> Checked:
     """Check a complete answer within the cooperative 50 ms computation budget."""
-    kind = {NumberKey: "number", ChoiceKey: "choice", WordKey: "word", MappingKey: "mapping",
-            SetKey: "set", PointKey: "point", IntervalKey: "interval"}.get(type(key), "expression")
+    kind = key_kind(key)
     token = deadline.set(monotonic() + 0.05)
     try:
         result = _check(key, answer, language, basis)

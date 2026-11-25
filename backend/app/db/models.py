@@ -324,6 +324,16 @@ class RevisionResultRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class ConversationTurnLeaseRow(Base):
+    """A renewable, crash-recoverable guard while a tutor turn is streaming."""
+
+    __tablename__ = "conversation_turn_leases"
+    conversation_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("conversations.id", ondelete="CASCADE"), primary_key=True)
+    token: Mapped[str] = mapped_column(String(32), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class ExercisePresentationRow(Base):
     __tablename__ = "exercise_presentations"
     __table_args__ = (
@@ -366,6 +376,7 @@ class AnswerSubmissionRow(Base):
     verdict: Mapped[str] = mapped_column(String(20), nullable=False)
     basis: Mapped[str] = mapped_column(String(8), nullable=False)
     reason: Mapped[str | None] = mapped_column(String(64))
+    expected: Mapped[str | None] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 

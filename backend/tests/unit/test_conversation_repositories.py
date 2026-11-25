@@ -88,6 +88,25 @@ def test_revision_presentations_commit_or_rollback_with_turn(repos, db_engine):
     assert repos.conversations.presentation_eligibility(user, [pending.id])[pending.id] == (False, "revision_closed")
 
 
+def test_turn_lease_expires_and_stale_tokens_cannot_release_a_new_turn(repos, db_engine):
+    user = _student(repos)
+    chapter = _chapter(repos, user)
+    conv = repos.conversations.start(user, chapter, 1, mode="parcours")
+    first = repos.conversations.acquire_turn(user, conv.id, 0)
+    with pytest.raises(ConversationBusy):
+        repos.conversations.acquire_turn(user, conv.id, 0)
+    assert repos.conversations.renew_turn(conv.id, first)
+    with db_engine.begin() as conn:
+        conn.execute(sql_text("update conversation_turn_leases set expires_at='2000-01-01'"))
+    second = repos.conversations.acquire_turn(user, conv.id, 0)
+    assert second != first and not repos.conversations.renew_turn(conv.id, first)
+    repos.conversations.release_turn(conv.id, first)
+    with pytest.raises(ConversationBusy):
+        repos.conversations.acquire_turn(user, conv.id, 0)
+    repos.conversations.release_turn(conv.id, second)
+    assert repos.conversations.acquire_turn(user, conv.id, 0)
+
+
 @pytest.mark.parametrize("mode", ["parcours", "revision"])
 def test_missing_card_discards_only_its_presentation_and_keeps_the_turn(repos, db_engine, caplog, mode):
     from app.db.repositories import SeanceSegment

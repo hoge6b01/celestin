@@ -26,7 +26,7 @@ from fastapi.responses import StreamingResponse
 
 from app.api.locale import locale_of
 from app.api.schemas.events import HEARTBEAT, SSE_HEADERS, ErrorEvent, TurnEnd, TurnEvent, TurnStored, to_sse
-from app.domain.errors import TutorError
+from app.domain.errors import ConversationBusy, TutorError
 from app.domain.locale import Locale
 from app.services.tools.context import TurnContext
 from app.services.tutor_service import TutorService
@@ -34,6 +34,7 @@ from app.services.tutor_service import TutorService
 log = logging.getLogger(__name__)
 
 HEARTBEAT_INTERVAL_S = 15.0
+LEASE_RENEW_INTERVAL_S = 30.0
 
 OnComplete = Callable[[list[TurnEvent], TurnEnd], Awaitable[list[str] | None]]
 
@@ -44,11 +45,13 @@ def turn_response(
     ctx: TurnContext,
     request: Request,
     on_complete: OnComplete | None = None,
+    on_close: Callable[[], Awaitable[None]] | None = None,
+    renew_lease: Callable[[], Awaitable[bool]] | None = None,
 ) -> StreamingResponse:
     """One turn as an SSE response. The media type and the headers are part of the
     contract, so they live here rather than in each controller."""
     return StreamingResponse(
-        stream_turn(tutor, items, ctx, request, on_complete),
+        stream_turn(tutor, items, ctx, request, on_complete, on_close, renew_lease),
         media_type="text/event-stream",
         headers=SSE_HEADERS,
     )
@@ -72,10 +75,26 @@ async def stream_turn(
     ctx: TurnContext,
     request: Request,
     on_complete: OnComplete | None = None,
+    on_close: Callable[[], Awaitable[None]] | None = None,
+    renew_lease: Callable[[], Awaitable[bool]] | None = None,
 ) -> AsyncIterator[str]:
     generator = tutor.run_turn(items, ctx)
     queue: asyncio.Queue[str | None] = asyncio.Queue()
     locale = locale_of(request)
+    lease_lost = asyncio.Event()
+
+    async def maintain_lease() -> None:
+        assert renew_lease is not None
+        while True:
+            await asyncio.sleep(LEASE_RENEW_INTERVAL_S)
+            try:
+                if not await renew_lease():
+                    lease_lost.set()
+                    return
+            except Exception as exc:
+                _log_failure("turn_lease_renew_failed", exc)
+                lease_lost.set()
+                return
 
     async def pump() -> None:
         # Only a turn that stores reads these back; one that stores nothing must not
@@ -89,8 +108,12 @@ async def stream_turn(
                     return
                 if isinstance(event, TurnEnd) and on_complete is not None:
                     try:
+                        if lease_lost.is_set():
+                            raise ConversationBusy()
                         stored = await on_complete(produced, event)
                         if stored is not None:
+                            log.info("turn_stored", extra={"user_id": ctx.user_id if ctx else None,
+                                                           "exercise_count": len(stored)})
                             await queue.put(to_sse(TurnStored(exercise_ids=stored)))
                     except TutorError as exc:
                         await queue.put(to_sse(_error_event(exc, locale)))
@@ -110,6 +133,7 @@ async def stream_turn(
             await queue.put(None)
 
     task = asyncio.create_task(pump())
+    renew_task = asyncio.create_task(maintain_lease()) if renew_lease is not None else None
     try:
         while True:
             try:
@@ -125,4 +149,12 @@ async def stream_turn(
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+        if renew_task is not None:
+            renew_task.cancel()
+            await asyncio.gather(renew_task, return_exceptions=True)
         await generator.aclose()
+        if on_close is not None:
+            try:
+                await on_close()
+            except Exception as exc:
+                _log_failure("turn_lease_release_failed", exc)

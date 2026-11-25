@@ -58,6 +58,8 @@ MESSAGES: dict[str, str] = {
     "conversation_closed.content_changed": "The chapter has changed since this discussion. Start a new discussion to continue.",
     "conversation_full": "This discussion has become very long. Start a new discussion to continue.",
     "conversation_busy": "Célestin is already answering you in this discussion.",
+    "exercise_unavailable": "This exercise can no longer be checked here.",
+    "request_conflict": "This request was already used for another answer.",
     "empty_conversation_expected": "This discussion has already started.",
     "seance_started": "This lesson has already started.",
     "seance_busy": "Célestin is already answering you in this lesson, maybe in another tab.",
