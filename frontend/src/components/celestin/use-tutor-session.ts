@@ -20,7 +20,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { genericError, streamTurn } from "@/lib/tutor/client";
+import { ApiError, genericError, sendJson, streamTurn } from "@/lib/tutor/client";
 import { VOICE_OFF_MARKER, VOICE_ON_MARKER } from "@/lib/tutor/labels";
 import { m } from "@/paraglide/messages";
 import { resetChapter } from "@/lib/tutor/courses";
@@ -29,6 +29,7 @@ import type { VoiceEndReason } from "@/lib/tutor/voice/types";
 import {
   EMPTY_PROGRESS,
   type BoardCard,
+  type CardSubmission,
   type HistoryEntry,
   type LessonScope,
   type NextStep,
@@ -37,6 +38,8 @@ import {
   type StoredEntry,
   type TranscriptEntry,
   type TutorEvent,
+  type SubmissionRequest,
+  type SubmissionResponse,
 } from "@/lib/tutor/types";
 
 export type SessionStatus = "idle" | "streaming" | "error";
@@ -55,6 +58,14 @@ export type TutorSessionHandle = {
 
 let counter = 0;
 const nextId = () => `e${++counter}`;
+
+function requestId(): string {
+  // randomUUID is restricted to secure contexts; the app also supports plain HTTP on a LAN.
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
 
 const hasRaf = typeof requestAnimationFrame === "function";
 const schedule = (fn: () => void): number =>
@@ -106,6 +117,22 @@ function marker(text: string, boardIndex: number | null = null): TranscriptEntry
   return { id: nextId(), role: "marker", text, boardIndex };
 }
 
+function mapBoards(state: SessionState, update: (card: BoardCard) => BoardCard): SessionState {
+  const selected = state.board === null ? -1 : state.boards.indexOf(state.board);
+  const boards = state.boards.map(update);
+  return { ...state, boards, board: selected < 0 ? state.board : (boards[selected] ?? null) };
+}
+
+export function applySubmission(state: SessionState, submission: CardSubmission): SessionState {
+  const updated = mapBoards(state, (card) =>
+    (card.kind === "exercise" || card.kind === "check_question") &&
+    card.exercise_id === submission.exercise_id
+      ? { ...card, submission }
+      : card,
+  );
+  return appendLearner(updated, submission.answer);
+}
+
 /** Pure reducer, so the whole event pipeline is testable without React. */
 export function reduce(state: SessionState, event: SessionEvent): SessionState {
   switch (event.event) {
@@ -121,6 +148,15 @@ export function reduce(state: SessionState, event: SessionEvent): SessionState {
 
     case "turn.start":
       return { ...state, blocks: {}, nextStep: null };
+
+    case "turn.stored":
+      return mapBoards(state, (card) =>
+        (card.kind === "exercise" || card.kind === "check_question") &&
+        card.exercise_id &&
+        card.eligible == null
+          ? { ...card, eligible: event.exercise_ids.includes(card.exercise_id), reason: null }
+          : card,
+      );
 
     case "text.delta": {
       const known = state.blocks[event.block_id];
@@ -388,7 +424,25 @@ export function sessionFromEntries(entries: StoredEntry[]): SessionState {
   for (const entry of entries) {
     const marker = entry.marker ?? "";
     const sectionId = entry.arguments?.["section_id"];
-    if (entry.kind === "learner") {
+    if (
+      entry.kind === "submission" &&
+      entry.submission_id &&
+      entry.exercise_id &&
+      entry.answer !== undefined &&
+      entry.verdict &&
+      entry.basis
+    ) {
+      state = applySubmission(state, {
+        submission_id: entry.submission_id,
+        exercise_id: entry.exercise_id,
+        answer: entry.answer,
+        verdict: entry.verdict,
+        basis: entry.basis,
+        ...(entry.expected != null ? { expected: entry.expected } : {}),
+        ...(entry.reason != null ? { reason: entry.reason } : {}),
+      });
+      state = reduce(state, { event: "turn.start", turn_id: "" });
+    } else if (entry.kind === "learner") {
       state = appendLearner(state, entry.text ?? "");
       state = reduce(state, { event: "turn.start", turn_id: "" });
     } else if (entry.kind === "tutor") {
@@ -534,6 +588,7 @@ function useSession(options: ParcoursSessionOptions | TransportSessionOptions) {
   /** True while the reset round trip is in flight: `abortRef` is null then, and
    *  a turn started in that window would be orphaned by the wipe that follows. */
   const resettingRef = useRef(false);
+  const submittingRef = useRef(false);
 
   /** Deltas queue here and flush on an animation frame, so a fast stream does not
    *  re-render the transcript once per token (NFR 4.2.2). */
@@ -612,10 +667,50 @@ function useSession(options: ParcoursSessionOptions | TransportSessionOptions) {
   const send = useCallback(
     (text: string) => {
       const trimmed = text.trim();
-      if (!trimmed || abortRef.current || resettingRef.current) return;
+      if (!trimmed || abortRef.current || resettingRef.current || submittingRef.current) return;
       const historyStart = stateRef.current.history.length;
       apply((prev) => appendLearner(prev, trimmed));
       void run({ message: trimmed }, historyStart);
+    },
+    [apply, run],
+  );
+
+  const submit = useCallback(
+    async (exerciseId: string, answer: string, source: "card" | "choice") => {
+      if (abortRef.current || resettingRef.current || submittingRef.current) return;
+      submittingRef.current = true;
+      setStatus("streaming");
+      const body: SubmissionRequest = {
+        exercise_id: exerciseId,
+        answer,
+        source,
+        request_id: requestId(),
+      };
+      try {
+        const deadline = Date.now() + 5000;
+        let result: SubmissionResponse;
+        while (true) {
+          try {
+            result = (await (await sendJson("/api/answers", body)).json()) as SubmissionResponse;
+            break;
+          } catch (error) {
+            if (
+              !(error instanceof ApiError) ||
+              error.code !== "conversation_busy" ||
+              Date.now() >= deadline
+            )
+              throw error;
+            await new Promise((resolve) => setTimeout(resolve, 200));
+          }
+        }
+        apply((prev) => applySubmission(prev, { ...result, answer }));
+        submittingRef.current = false;
+        await run({ message: null }, stateRef.current.history.length);
+      } catch (error) {
+        submittingRef.current = false;
+        setStatus("idle");
+        throw error;
+      }
     },
     [apply, run],
   );
@@ -748,6 +843,7 @@ function useSession(options: ParcoursSessionOptions | TransportSessionOptions) {
      *  server's read already. */
     results: state.results,
     status,
+    submit,
     send,
     cancel,
     retry,

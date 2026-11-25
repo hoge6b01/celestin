@@ -21,6 +21,7 @@ export class ApiError extends Error {
     message: string,
     readonly status = 0,
     readonly issues: ContentIssue[] = [],
+    readonly reason?: string,
   ) {
     super(message);
   }
@@ -53,8 +54,8 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
 async function ensureOk(response: Response): Promise<Response> {
   if (response.status === 401) onUnauthorized?.();
   if (!response.ok) {
-    const { code, message, issues } = await readError(response);
-    throw new ApiError(code, message, response.status, issues);
+    const { code, message, issues, reason } = await readError(response);
+    throw new ApiError(code, message, response.status, issues, reason);
   }
   return response;
 }
@@ -99,20 +100,22 @@ export async function sendForm(
  */
 export async function readError(
   response: Response,
-): Promise<{ code: string; message: string; issues: ContentIssue[] }> {
+): Promise<{ code: string; message: string; issues: ContentIssue[]; reason?: string }> {
   const body = await response.json().catch(() => null);
   if (body && typeof body === "object") {
-    const { code, message, detail, issues } = body as {
+    const { code, message, detail, issues, reason } = body as {
       code?: string;
       message?: string;
       detail?: unknown;
       issues?: unknown;
+      reason?: unknown;
     };
     if (typeof message === "string")
       return {
         code: code ?? "http_error",
         message,
         issues: Array.isArray(issues) ? (issues as ContentIssue[]) : [],
+        ...(typeof reason === "string" ? { reason } : {}),
       };
     if (detail !== undefined) {
       return {

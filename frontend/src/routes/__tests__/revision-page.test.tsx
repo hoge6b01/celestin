@@ -153,6 +153,10 @@ function mount(
   const current = () => (typeof read === "function" ? read() : (started ?? read));
   const calls = mockApi((method, path, body) => {
     if (path.endsWith("/api/health")) return { body: { voice: true, dictation: false } };
+    if (method === "POST" && path.endsWith("/api/answers"))
+      return {
+        body: { submission_id: "s1", exercise_id: "e1", verdict: "correct", basis: "material" },
+      };
     if (method === "GET" && path.endsWith("/api/courses/maths")) return { body: course(language) };
     if (path.endsWith("/api/courses/maths/revision")) {
       if (method === "GET") return { body: current() };
@@ -200,6 +204,36 @@ afterEach(() => {
 });
 
 const box = (name: RegExp) => screen.getByRole("checkbox", { name });
+
+it("submits a bound revision choice and follows it with a message-less tutor turn", async () => {
+  const card = {
+    kind: "check_question",
+    question: "(A) 3, (B) 4",
+    options: [
+      { id: "A", text: "A" },
+      { id: "B", text: "B" },
+    ],
+    exercise_id: "e1",
+    eligible: true,
+    status: "material",
+  };
+  const calls = mount({
+    read: view(
+      revision([{ kind: "tool", name: "display_board", arguments: { card }, marker: "question" }]),
+    ),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "B" }));
+  await screen.findByText("Correspond à la solution dans ton cours.");
+  expect(calls.find((call) => call.path.endsWith("/api/answers"))?.body).toMatchObject({
+    exercise_id: "e1",
+    answer: "B",
+    source: "choice",
+  });
+  expect(turns()).toContainEqual({
+    url: "/api/revision/turn",
+    body: { course_id: "maths", revision_id: "r1", message: null },
+  });
+});
 
 describe("the chooser", () => {
   it("lists every chapter, ticks those with progress, and starts on the ticked ones", async () => {

@@ -216,6 +216,39 @@ export type Drawing = ChartBlock | FlowchartBlock | FigureBlock | PlotBlock;
 export type Step = { tex: string; note?: string | null };
 export type Option = { id: string; text: string };
 
+export type Verdict =
+  | "correct"
+  | "incorrect"
+  | "unreadable"
+  | "precision"
+  | "unit_differs"
+  | "form_differs"
+  | "form_unchecked"
+  | "undecided";
+export type Basis = "material" | "computed" | "both";
+export type SubmissionRequest = {
+  exercise_id: string;
+  answer: string;
+  source: "card" | "choice";
+  request_id: string;
+};
+export type SubmissionResponse = {
+  submission_id: string;
+  exercise_id: string;
+  verdict: Verdict;
+  basis: Basis;
+  expected?: string | null;
+  reason?: string | null;
+};
+export type CardSubmission = SubmissionResponse & { answer: string };
+export type CheckableCard = {
+  exercise_id?: string | null;
+  status?: "material" | "agrees" | "computed" | "needs_review" | null;
+  eligible?: boolean | null;
+  reason?: string | null;
+  submission?: CardSubmission;
+};
+
 export type TitleCard = { kind: "title"; eyebrow: string; title: string; objective: string };
 export type ExplanationCard = { kind: "explanation"; title: string; blocks: Block[] };
 export type WorkedExampleCard = {
@@ -225,19 +258,17 @@ export type WorkedExampleCard = {
   drawing?: Drawing | null;
   steps: Step[];
 };
-export type ExerciseCard = {
+export type ExerciseCard = CheckableCard & {
   kind: "exercise";
   title: string;
   statement: string;
   drawing?: Drawing | null;
   hint?: string | null;
 };
-export type CheckQuestionCard = {
+export type CheckQuestionCard = CheckableCard & {
   kind: "check_question";
   question: string;
   options: Option[];
-  correct_option_id: string;
-  feedback: string;
 };
 export type RecapCard = { kind: "recap"; acquired: string[]; watch: string[]; next: string };
 
@@ -418,6 +449,7 @@ export type TurnEndReason = "end" | "max_rounds" | "cancelled";
 
 export type TutorEvent =
   | { event: "turn.start"; turn_id: string }
+  | { event: "turn.stored"; exercise_ids: string[]; message_id: string | null }
   | { event: "text.delta"; block_id: number; text: string }
   | { event: "board.set"; card: BoardCard; marker: string }
   | { event: "board.clear"; marker: string }
@@ -473,7 +505,7 @@ export type HistoryEntry =
  *  account's interface language; the backend owns its wording, so it comes over the wire
  *  rather than being rebuilt here. Only ok calls are returned. */
 export type StoredEntry = {
-  kind: "learner" | "tutor" | "tool";
+  kind: "learner" | "tutor" | "tool" | "submission";
   text?: string | null;
   name?: string | null;
   arguments?: Record<string, unknown> | null;
@@ -491,6 +523,13 @@ export type StoredEntry = {
   chapter_id?: string | null;
   section_id?: string | null;
   outcome?: RevisionOutcome | null;
+  submission_id?: string;
+  exercise_id?: string;
+  answer?: string;
+  verdict?: Verdict;
+  basis?: Basis;
+  expected?: string | null;
+  reason?: string | null;
 };
 
 /** The live parcours séance of one chapter (spec 018 D2): the stretch of work the lesson
@@ -500,7 +539,9 @@ export type Seance = { entries: StoredEntry[] };
 
 /** One thing the cahier shows for a section: a card as it was shown, or a line said. */
 export type NotebookItem =
-  { kind: "card"; card: BoardCard } | { kind: "tutor" | "learner"; text: string };
+  | { kind: "card"; card: BoardCard }
+  | { kind: "tutor" | "learner"; text: string }
+  | ({ kind: "submission" } & CardSubmission);
 
 /** `GET …/notebook` (spec 018 D8): per section in path order, everything shown and said in
  *  its stored séances, oldest first; only sections with at least one item. */

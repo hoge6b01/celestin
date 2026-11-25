@@ -104,6 +104,37 @@ afterEach(() => {
 });
 
 describe("DiscussionPanel", () => {
+  it("keeps a legacy discussion choice neutral and never displays model feedback", async () => {
+    const calls = api(() => ({
+      body: {
+        conversation: conversation([
+          {
+            kind: "tool",
+            name: "display_board",
+            marker: "question",
+            arguments: {
+              card: {
+                kind: "check_question",
+                question: "Choisis",
+                options: [
+                  { id: "A", text: "trois" },
+                  { id: "B", text: "quatre" },
+                ],
+                correct_option_id: "A",
+                feedback: "ancien corrigé",
+              },
+            },
+          },
+        ]),
+      },
+    }));
+    mount();
+    const wrong = await screen.findByRole("button", { name: /quatre/ });
+    fireEvent.click(wrong);
+    expect(wrong.className).not.toContain("destructive");
+    expect(screen.queryByText("ancien corrigé")).toBeNull();
+    expect(calls.some((call) => call.path.endsWith("/api/answers"))).toBe(false);
+  });
   it("creates a conversation exactly once when the chapter has none", async () => {
     const calls = api((method) =>
       method === "GET"

@@ -343,6 +343,8 @@ async def test_submission_is_readable_and_allows_a_message_less_tutor_turn(make_
             notebook = (await client.get(f"/api/courses/{COURSE_ID}/chapters/{CHAPTER_ID}/notebook")).json()
             assert any(item["kind"] == "submission" and item["answer"] == "374"
                        for section in notebook["sections"] for item in section["items"])
+            assert any(item["kind"] == "card" and item["card"].get("exercise_id") == ident
+                       for section in notebook["sections"] for item in section["items"])
             url, payload = "/api/chat", {"course_id": COURSE_ID, "chapter_id": CHAPTER_ID, "message": None}
         else:
             revision = client.app.state.repos.conversations.live_revision(client.user["id"], COURSE_ID)
@@ -461,6 +463,32 @@ async def test_stopped_turn_guard_is_waited_out(make_client, operation):
         assert result.status_code == (204 if operation == "report" else 200)
         saved = repo.get_revision(user, COURSE_ID, live.id) if mode == "revision" else repo.live(user, CHAPTER_ID, mode=mode)
         assert any(entry.get("text") == ("Gestoppt" if operation == "report" else "Weiter") for entry in saved.entries)
+
+
+async def test_report_logs_busy_only_if_retries_are_exhausted(make_client, monkeypatch, caplog):
+    from app.api import turn_wait
+
+    monkeypatch.setattr(turn_wait, "WAIT_SECONDS", 0.12)
+    monkeypatch.setattr(turn_wait, "POLL_SECONDS", 0.01)
+    client, _ = make_client(FakeLLM([]), language="de")
+    async with client:
+        _presentation(client)
+        repo, user = client.app.state.repos.conversations, client.user["id"]
+        live = repo.live(user, CHAPTER_ID, mode="parcours")
+        token = repo.acquire_turn(user, live.id, live.entry_count)
+        payload = {"course_id": COURSE_ID, "chapter_id": CHAPTER_ID,
+                   "entries": [{"kind": "learner", "text": "private"}]}
+        with caplog.at_level("WARNING"):
+            failed = await client.post("/api/seance/report", json=payload)
+        assert failed.status_code == 409
+        records = [record for record in caplog.records if record.message == "seance_store_failed"]
+        assert len(records) == 1 and "private" not in repr(records[0].__dict__)
+        caplog.clear()
+        request = asyncio.create_task(client.post("/api/seance/report", json=payload))
+        await asyncio.sleep(0.04)
+        await asyncio.to_thread(repo.release_turn, live.id, token)
+        assert (await request).status_code == 204
+        assert not [record for record in caplog.records if record.message == "seance_store_failed"]
 
 
 async def test_changed_content_during_check_never_stores_submission(make_client, monkeypatch):

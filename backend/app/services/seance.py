@@ -330,7 +330,8 @@ class SeanceService:
         )
 
     def store(self, turn: SeanceTurn, entries: list[Entry],
-              presentations: tuple[PendingPresentation, ...] = (), lease_token: str | None = None) -> list[StoredSeance]:
+              presentations: tuple[PendingPresentation, ...] = (), lease_token: str | None = None,
+              *, log_busy: bool = True) -> list[StoredSeance]:
         """One write, after the turn ended or was reported (D3, D7), cut by the split rule."""
         if not entries:
             log_discarded_presentations(presentations, set(), "parcours")
@@ -349,15 +350,16 @@ class SeanceService:
             )
         except Exception as exc:
             # The turn reached the learner but is lost to the store: logged by name, never by content.
-            log.warning(
-                "seance_store_failed",
-                extra={
-                    "conversation_id": turn.live_id,
-                    "chapter_id": turn.chapter_id,
-                    "added": len(entries),
-                    "reason": type(exc).__name__,
-                },
-            )
+            if log_busy or not isinstance(exc, ConversationBusy):
+                log.warning(
+                    "seance_store_failed",
+                    extra={
+                        "conversation_id": turn.live_id,
+                        "chapter_id": turn.chapter_id,
+                        "added": len(entries),
+                        "reason": type(exc).__name__,
+                    },
+                )
             if isinstance(exc, ConversationBusy):
                 raise SeanceBusy() from None
             raise
@@ -404,7 +406,7 @@ class SeanceService:
         def completed() -> bool:
             return record is not None and _completes(conversations.stored_entries(record), record.section_id)
 
-        return self.store(self._turn(user_id, chapter, record, completed, []), entries)
+        return self.store(self._turn(user_id, chapter, record, completed, []), entries, log_busy=False)
 
     def _checked(self, chapter: LessonChapter, progress: Progress, entries: list[Entry]) -> list[Entry]:
         offered = registry.offered(MODE)
@@ -452,7 +454,14 @@ class SeanceService:
                 elif isinstance(entry, SubmissionEntry):
                     items.append(NotebookItem(kind="submission", submission=entry.model_dump(mode="json", exclude_none=True)))
                 elif (card := conversations.card_of(entry)) is not None:
-                    items.append(NotebookItem(kind="card", card=clean_card(card)))
+                    cleaned = clean_card(card)
+                    # These identifiers only join the student's stored submissions to
+                    # their cards on reread; the notebook never enables a submission.
+                    if isinstance(card.get("exercise_id"), str):
+                        cleaned["exercise_id"] = card["exercise_id"]
+                    if card.get("status") == "needs_review":
+                        cleaned["status"] = "needs_review"
+                    items.append(NotebookItem(kind="card", card=cleaned))
         sections = [
             NotebookSection(section_id=section.id, items=by_section[section.id])
             for section in chapter.curriculum.sections

@@ -86,9 +86,13 @@ afterEach(() => {
 });
 
 function mountLesson() {
-  mockApi(
-    (_method, path) => {
+  const calls = mockApi(
+    (method, path) => {
       if (path.endsWith("/api/health")) return { body: { voice: false } };
+      if (method === "POST" && path.endsWith("/api/answers"))
+        return {
+          body: { submission_id: "s1", exercise_id: "e1", verdict: "correct", basis: "material" },
+        };
       if (path.endsWith(CHAPTER_PATH)) return { body: CHAPTER };
       return undefined;
     },
@@ -98,6 +102,7 @@ function mountLesson() {
     [{ path: "/courses/$courseId/chapters/$chapterId/", file: ChapterFile }],
     "/courses/maths/chapters/suites",
   );
+  return calls;
 }
 
 /** What the learner "said" in the most recent call to the model: the message it posted. */
@@ -107,6 +112,42 @@ const lastLearner = () => {
 };
 
 describe("the lesson in English", () => {
+  it("enables a stored exercise, submits it and starts the next turn without a message", () =>
+    withLocale("en", async () => {
+      vi.mocked(streamTurn)
+        .mockImplementationOnce(async function* () {
+          yield { event: "turn.start", turn_id: "t1" };
+          yield {
+            event: "board.set",
+            marker: "exercise",
+            card: {
+              kind: "exercise",
+              title: "T",
+              statement: "S",
+              exercise_id: "e1",
+              status: "material",
+            },
+          };
+          yield { event: "turn.stored", exercise_ids: ["e1"], message_id: null };
+          yield { event: "turn.end", reason: "end", usage: {} };
+        })
+        .mockImplementationOnce(async function* () {
+          yield { event: "turn.end", reason: "end", usage: {} };
+        });
+      const calls = mountLesson();
+      const input = await screen.findByRole("textbox", { name: "Your answer" });
+      await waitFor(() => expect(input.hasAttribute("disabled")).toBe(false));
+      fireEvent.change(input, { target: { value: "374" } });
+      fireEvent.click(screen.getByRole("button", { name: "Check answer" }));
+      expect(await screen.findByText("Matches the solution in your material.")).toBeTruthy();
+      expect(calls.find((call) => call.path.endsWith("/api/answers"))?.body).toMatchObject({
+        exercise_id: "e1",
+        answer: "374",
+        source: "card",
+      });
+      await waitFor(() => expect(vi.mocked(streamTurn)).toHaveBeenCalledTimes(2));
+      expect(lastLearner()).toBeNull();
+    }));
   it("words the chrome in English and keeps course text French and marked as such", () =>
     withLocale("en", async () => {
       mountLesson();

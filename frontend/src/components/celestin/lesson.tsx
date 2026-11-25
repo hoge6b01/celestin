@@ -190,6 +190,8 @@ function Lesson({
       cards={session.boards}
       onSelect={session.showBoard}
       onAnswer={onAnswer}
+      onSubmit={session.submit}
+      busy={session.status === "streaming" || voice.phase !== "off"}
       nextStep={session.nextStep}
       onNextStep={onNextStep}
     />

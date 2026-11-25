@@ -1,5 +1,6 @@
 import { memo, useEffect, useState } from "react";
-import { ArrowRight, Check, X } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { ApiError } from "@/lib/tutor/client";
 import { useCourseLanguage } from "@/lib/course-language";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages";
@@ -17,6 +18,9 @@ import type {
   WorkedExampleCard,
   Option,
   NextStep,
+  CardSubmission,
+  Verdict,
+  Basis,
 } from "@/lib/tutor/types";
 
 /* ---------------------------------- shell --------------------------------- */
@@ -116,9 +120,71 @@ function WorkedExampleBoard({ card }: { card: WorkedExampleCard }) {
   );
 }
 
-/** Statement and optional hint. Answers go to Célestin in the conversation, typed or
- *  photographed, until a mechanical checker gives this card an answer widget. */
-function ExerciseBoard({ card }: { card: ExerciseCard }) {
+export type SubmitHandler = (
+  id: string,
+  answer: string,
+  source: "card" | "choice",
+) => Promise<void>;
+
+const VERDICT: Record<Verdict, () => string> = {
+  correct: m.answer_correct,
+  incorrect: m.answer_incorrect,
+  unreadable: m.answer_unreadable,
+  precision: m.answer_precision,
+  unit_differs: m.answer_unit_differs,
+  form_differs: m.answer_form_differs,
+  form_unchecked: m.answer_form_unchecked,
+  undecided: m.answer_undecided,
+};
+const BASIS: Record<Basis, () => string> = {
+  material: m.answer_basis_material,
+  computed: m.answer_basis_computed,
+  both: m.answer_basis_both,
+};
+
+export function VerdictLine({ submission }: { submission: CardSubmission }) {
+  const { verdict, basis, expected } = submission;
+  return (
+    <div lang={getLocale()} role="status" className="space-y-1 text-sm">
+      <p>
+        {verdict === "correct" && basis === "material"
+          ? m.answer_correct_material()
+          : VERDICT[verdict]()}
+      </p>
+      <p>{BASIS[basis]()}</p>
+      {expected && <p>{m.answer_expected({ example: expected })}</p>}
+    </div>
+  );
+}
+
+function unavailableMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.reason === "revision_full" || error.reason === "revision_closed")
+      return m.answer_revision_full();
+    return error.message;
+  }
+  return m.answer_failed();
+}
+
+function ExerciseBoard({
+  card,
+  onSubmit,
+  busy,
+  reread,
+  revision,
+}: {
+  card: ExerciseCard;
+  onSubmit?: SubmitHandler | undefined;
+  busy: boolean;
+  reread: boolean;
+  revision: boolean;
+}) {
+  const [answer, setAnswer] = useState(card.submission?.answer ?? "");
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setAnswer(card.submission?.answer ?? "");
+    setError(null);
+  }, [card.exercise_id, card.submission?.answer]);
   return (
     <BoardFrame label={CARD_LABEL["exercise"]()} title={card.title}>
       <div className="mx-auto max-w-2xl space-y-6">
@@ -139,27 +205,80 @@ function ExerciseBoard({ card }: { card: ExerciseCard }) {
             </p>
           </div>
         )}
+        {card.status === "needs_review" && <p lang={getLocale()}>{m.answer_review()}</p>}
+        {card.exercise_id && !reread && (
+          <form
+            lang={getLocale()}
+            className="space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!onSubmit || !card.eligible || busy || !answer.trim()) return;
+              setError(null);
+              void onSubmit(card.exercise_id!, answer.trim(), "card").catch((e: unknown) =>
+                setError(unavailableMessage(e)),
+              );
+            }}
+          >
+            <label className="block text-sm font-semibold" htmlFor={`answer-${card.exercise_id}`}>
+              {m.answer_label()}
+            </label>
+            <input
+              id={`answer-${card.exercise_id}`}
+              value={answer}
+              onChange={(event) => setAnswer(event.target.value)}
+              maxLength={200}
+              disabled={!card.eligible || busy || !onSubmit}
+              className="w-full rounded-md border border-border bg-background px-3 py-2"
+            />
+            <button
+              type="submit"
+              disabled={!card.eligible || busy || !onSubmit || !answer.trim()}
+              className="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50"
+            >
+              {m.answer_submit()}
+            </button>
+            {!busy && card.eligible === false && (
+              <p>
+                {card.reason === "revision_closed" || card.reason === "revision_full"
+                  ? m.answer_revision_full()
+                  : revision && !card.reason
+                    ? m.answer_revision_full_or_unavailable()
+                    : m.answer_unavailable()}
+              </p>
+            )}
+            {error && <p role="alert">{error}</p>}
+          </form>
+        )}
+        {card.submission && <VerdictLine submission={card.submission} />}
       </div>
     </BoardFrame>
   );
 }
 
 /** Fired when the learner picks an option (002 R8.3), so the tutor sees the answer. */
-export type AnswerHandler = (option: Option, correct: boolean) => void;
+export type AnswerHandler = (option: Option) => void;
 
 function CheckQuestionBoard({
   card,
   onAnswer,
+  onSubmit,
+  busy,
+  revision,
   reread = false,
 }: {
   card: CheckQuestionCard;
   onAnswer?: AnswerHandler | undefined;
-  /** Reread in the cahier (018): any pick reveals the right option and the feedback. */
+  onSubmit?: SubmitHandler | undefined;
+  busy: boolean;
+  revision: boolean;
   reread?: boolean;
 }) {
-  const [picked, setPicked] = useState<string | null>(null);
-  useEffect(() => setPicked(null), [card]);
-  const revealed = reread && picked !== null;
+  const [picked, setPicked] = useState<string | null>(card.submission?.answer ?? null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setPicked(card.submission?.answer ?? null);
+    setError(null);
+  }, [card.exercise_id, card.submission?.answer]);
 
   return (
     <BoardFrame label={CARD_LABEL["check_question"]()} title={m.board_check_title()} fixedTitle>
@@ -170,42 +289,53 @@ function CheckQuestionBoard({
         <div className="space-y-2">
           {card.options.map((option) => {
             const chosen = picked === option.id;
-            const correct = option.id === card.correct_option_id;
-            const shown = chosen || (revealed && correct);
             return (
               <button
                 key={option.id}
                 type="button"
+                aria-pressed={chosen}
+                disabled={busy || (!!card.exercise_id && !reread && (!card.eligible || !onSubmit))}
                 onClick={() => {
                   setPicked(option.id);
-                  onAnswer?.(option, correct);
+                  setError(null);
+                  if (card.exercise_id && !reread && onSubmit) {
+                    void onSubmit(card.exercise_id, option.id, "choice").catch((e: unknown) =>
+                      setError(unavailableMessage(e)),
+                    );
+                  } else if (!card.exercise_id) onAnswer?.(option);
                 }}
                 className={cn(
                   "flex w-full items-center gap-3 rounded-lg border px-4 py-3 text-left text-[15px] transition-colors",
-                  shown && correct && "border-success bg-success/10",
-                  chosen && !correct && "border-destructive bg-destructive/10",
-                  !shown && "border-border hover:bg-secondary",
+                  chosen ? "border-border bg-secondary" : "border-border hover:bg-secondary",
+                  "disabled:opacity-50",
                 )}
               >
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-border text-xs font-bold">
                   {option.id.toUpperCase()}
                 </span>
-                <RichText text={option.text} />
-                {shown &&
-                  (correct ? (
-                    <Check className="ml-auto size-4 shrink-0 text-success" />
-                  ) : (
-                    <X className="ml-auto size-4 shrink-0 text-destructive" />
-                  ))}
+                {option.text.trim().toLowerCase() !== option.id.toLowerCase() && (
+                  <RichText text={option.text} />
+                )}
               </button>
             );
           })}
         </div>
-        {(revealed || picked === card.correct_option_id) && (
-          <p className="panel-down text-sm text-muted-foreground">
-            <RichText text={card.feedback} />
+        {card.status === "needs_review" && <p lang={getLocale()}>{m.answer_review()}</p>}
+        {!busy && card.exercise_id && card.eligible === false && !reread && (
+          <p lang={getLocale()}>
+            {card.reason === "revision_closed" || card.reason === "revision_full"
+              ? m.answer_revision_full()
+              : revision && !card.reason
+                ? m.answer_revision_full_or_unavailable()
+                : m.answer_unavailable()}
           </p>
         )}
+        {error && (
+          <p lang={getLocale()} role="alert">
+            {error}
+          </p>
+        )}
+        {card.submission && <VerdictLine submission={card.submission} />}
       </div>
     </BoardFrame>
   );
@@ -260,10 +390,16 @@ function RecapBoard({ card }: { card: RecapCard }) {
 export function CardView({
   card,
   onAnswer,
+  onSubmit,
+  busy = false,
+  revision = false,
   reread = false,
 }: {
   card: BoardCard;
   onAnswer?: AnswerHandler | undefined;
+  onSubmit?: SubmitHandler | undefined;
+  busy?: boolean;
+  revision?: boolean;
   reread?: boolean;
 }) {
   switch (card.kind) {
@@ -274,9 +410,26 @@ export function CardView({
     case "worked_example":
       return <WorkedExampleBoard card={card} />;
     case "exercise":
-      return <ExerciseBoard card={card} />;
+      return (
+        <ExerciseBoard
+          card={card}
+          onSubmit={onSubmit}
+          busy={busy}
+          reread={reread}
+          revision={revision}
+        />
+      );
     case "check_question":
-      return <CheckQuestionBoard card={card} onAnswer={onAnswer} reread={reread} />;
+      return (
+        <CheckQuestionBoard
+          card={card}
+          onAnswer={onAnswer}
+          onSubmit={onSubmit}
+          busy={busy}
+          reread={reread}
+          revision={revision}
+        />
+      );
     case "recap":
       return <RecapBoard card={card} />;
     default:
@@ -375,6 +528,9 @@ export type WhiteboardProps = {
   cards: BoardCard[];
   onSelect: (index: number) => void;
   onAnswer?: AnswerHandler | undefined;
+  onSubmit?: SubmitHandler | undefined;
+  busy?: boolean;
+  revision?: boolean;
   /** What the page-turn button offers; null greys it. Without `onNextStep` there
    *  is no button at all — a discussion has no page to turn (007 R2.2). */
   nextStep?: NextStep;
@@ -412,6 +568,9 @@ export const Whiteboard = memo(function Whiteboard({
   cards,
   onSelect,
   onAnswer,
+  onSubmit,
+  busy = false,
+  revision = false,
   nextStep = null,
   onNextStep,
 }: WhiteboardProps) {
@@ -442,7 +601,13 @@ export const Whiteboard = memo(function Whiteboard({
       <div className="min-h-0 flex-1">
         {card ? (
           <div key={currentKey} className="h-full">
-            <CardView card={card} onAnswer={onAnswer} />
+            <CardView
+              card={card}
+              onAnswer={onAnswer}
+              onSubmit={onSubmit}
+              busy={busy}
+              revision={revision}
+            />
           </div>
         ) : (
           <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-border text-sm text-muted-foreground">

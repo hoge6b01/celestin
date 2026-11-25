@@ -147,7 +147,7 @@ turn's model input contains the submission line in German.
 - [x] 5.4 Logs `answer_checked`, `answer_refused`, `exercise_bound`, `exercise_unbound`,
   `turn_stored` (ids and codes only). Tests: log assertions without content.
 
-## Phase 6 — Frontend
+## Phase 6 — Frontend (implementation complete; browser verification pending)
 
 **Goal:** the student answers in the card, sees the verdict with its source, and no choice card
 shows an unverified verdict anywhere. **Verify:** in the browser (fake or real provider) a bound
@@ -155,18 +155,18 @@ card's field is disabled while streaming and enabled after `turn.stored`; submit
 « Stimmt mit der Lösung in deinem Material überein »; reload keeps it; an old discussion's choice
 card shows the pick without colour.
 
-- [ ] 6.1 `types.ts`: `Verdict`, `Basis`, submission request/response, `turn.stored`, card fields
+- [x] 6.1 `types.ts`: `Verdict`, `Basis`, submission request/response, `turn.stored`, card fields
   `exercise_id`, `status`, `eligible`; `CheckQuestionCard` without legacy fields. Typecheck.
-- [ ] 6.2 Reducer (`use-tutor-session.ts`): `turn.stored` enables fields; submission response sets
+- [x] 6.2 Reducer (`use-tutor-session.ts`): `turn.stored` enables fields; submission response sets
   the verdict of the card with that `exercise_id` on any board of the séance; `sessionFromEntries`
   replays submission entries. Tests: reducer live and replay, verdict on a non-latest board.
-- [ ] 6.3 `ExerciseBoard`: answer field, submit (request id per attempt, retry on 409 busy), then a
+- [x] 6.3 `ExerciseBoard`: answer field, submit (request id per attempt, retry on 409 busy), then a
   message-less tutor turn; verdict line by verdict × basis, `needs_review`, `undecided`,
   « Wiederholung voll », expected-form example. Tests: component tests, keyboard and screen reader.
-- [ ] 6.4 `CheckQuestionBoard` in every mode (lesson, discussion, révision, notebook): unbound pick
+- [x] 6.4 `CheckQuestionBoard` in every mode (lesson, discussion, révision, notebook): unbound pick
   uncoloured without feedback; bound pick submits `source: "choice"` and shows the checker's
   verdict; old cards with `correct_option_id` stay uncoloured. Tests: per mode, old card.
-- [ ] 6.5 Catalog keys in `fr`, `en`, `nl`, `de` for every new text; language sweeps green.
+- [x] 6.5 Catalog keys in `fr`, `en`, `nl`, `de` for every new text; language sweeps green.
 
 ## Phase 7 — Tutor prompts and probes
 
@@ -193,11 +193,23 @@ and a variant in the card, and sees verdicts with their source.
 - [ ] 8.2 Full suites, `docker build` and `docker/smoke.sh`; `git status` shows no unintended pin.
 - [ ] 8.3 `specs/index.md`: 023a implemented, 023b/023c planned later; record unrun real-model
   probes.
+- [ ] 8.4 Before the pull request, combine the unpublished migrations 0015–0017 into
+  `0015_answer_checker` and adjust the migration tests (owner instruction).
 
 ## Deviations
 
 Recorded here during implementation and reported to the owner at the end.
 
+- Phase 6, design §3.15: verdict and basis are rendered as separate translated sentences rather
+  than 24 combined catalog keys; every verdict × basis combination remains available in all four
+  languages. A `turn.stored` event does not say why an omitted revision presentation is unavailable,
+  so its note says the revision is full or the exercise cannot be checked. Notebook reads retain
+  card presentation ids solely to join stored submissions to cards; notebook cards remain read-only.
+- Phase 6 verification: the fake-provider lesson and revision flows and notebook replay are tested
+  at page level. A real browser check remains open: Chromium cannot start in the execution sandbox
+  because its socket operation is refused. No real model was used.
+- Phase 5 follow-up: a reported stopped turn logs `seance_store_failed` only after the five-second
+  busy retry expires, not for each retry.
 - Phase 5 follow-up: a stopped parcours report and the next parcours or revision turn retry a
   busy conversation guard for up to five seconds; a disconnected stream releases its guard before
   waiting for provider cleanup. Migration `0017` adds a hard 15-minute lease deadline (six default

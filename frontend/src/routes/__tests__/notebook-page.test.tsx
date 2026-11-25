@@ -80,8 +80,7 @@ const NOTEBOOK: Notebook = {
               { id: "a", text: "Sept" },
               { id: "b", text: "Neuf" },
             ],
-            correct_option_id: "b",
-            feedback: "Bien vu : on ajoute 2 à chaque pas.",
+            ...{ correct_option_id: "b", feedback: "Bien vu : on ajoute 2 à chaque pas." },
           },
         },
         { kind: "learner", text: "Neuf ?" },
@@ -119,6 +118,39 @@ function mountNotebook(
 const sections = () => Array.from(document.querySelectorAll("section[id]"));
 
 describe("the cahier", () => {
+  it("associates a stored choice verdict with its card on reread", async () => {
+    mountNotebook({
+      sections: [
+        {
+          section_id: "s2",
+          items: [
+            {
+              kind: "card",
+              card: {
+                kind: "check_question",
+                question: "Choisis",
+                options: [
+                  { id: "A", text: "A" },
+                  { id: "B", text: "B" },
+                ],
+                exercise_id: "e1",
+              },
+            },
+            {
+              kind: "submission",
+              submission_id: "s1",
+              exercise_id: "e1",
+              answer: "B",
+              verdict: "correct",
+              basis: "material",
+            },
+          ],
+        },
+      ],
+    });
+    expect(await screen.findByText("Correspond à la solution dans ton cours.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "B" }).getAttribute("aria-pressed")).toBe("true");
+  });
   it("shows the sections in the server's (path) order, each with its number, kind and title", async () => {
     mountNotebook();
     await screen.findByRole("heading", { name: "Suites numériques" });
@@ -149,16 +181,16 @@ describe("the cahier", () => {
     expect(screen.queryByText("Tableau")).toBeNull();
   });
 
-  it("reveals a check question's answer and feedback only once an option is picked", async () => {
+  it("keeps a legacy check question uncoloured and never reveals its feedback", async () => {
     const calls = mountNotebook();
     const wrong = await screen.findByRole("button", { name: /Sept/ });
     expect(screen.getByRole("button", { name: /Neuf/ })).toBeTruthy();
     expect(screen.queryByText(/Bien vu/)).toBeNull();
     const before = calls.length;
     fireEvent.click(wrong);
-    expect(screen.getByText(/Bien vu/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Neuf/ }).className).toContain("border-success");
-    expect(wrong.className).toContain("border-destructive");
+    expect(screen.queryByText(/Bien vu/)).toBeNull();
+    expect(screen.getByRole("button", { name: /Neuf/ }).className).not.toContain("border-success");
+    expect(wrong.className).not.toContain("border-destructive");
     // Nothing is sent anywhere: it is her own past lesson.
     expect(calls.length).toBe(before);
   });

@@ -24,23 +24,22 @@ const CARD: CheckQuestionCard = {
     { id: "a", text: "Division par zéro" },
     { id: "b", text: "Par habitude" },
   ],
-  correct_option_id: "a",
-  feedback: "Exactement.",
+  ...{ correct_option_id: "a", feedback: "Exactement." },
 };
 
 afterEach(cleanup);
 
 describe("check-question card", () => {
-  it("reports the picked option and its correctness, and keeps its local feedback", () => {
+  it("reports picks without trusting legacy correctness or feedback", () => {
     const onAnswer = vi.fn();
     render(<CardView card={CARD} onAnswer={onAnswer} />);
     fireEvent.click(screen.getByText("Par habitude"));
-    expect(onAnswer).toHaveBeenLastCalledWith({ id: "b", text: "Par habitude" }, false);
+    expect(onAnswer).toHaveBeenLastCalledWith({ id: "b", text: "Par habitude" });
     expect(screen.queryByText("Exactement.")).toBeNull();
 
     fireEvent.click(screen.getByText("Division par zéro"));
-    expect(onAnswer).toHaveBeenLastCalledWith({ id: "a", text: "Division par zéro" }, true);
-    expect(screen.getByText("Exactement.")).toBeTruthy();
+    expect(onAnswer).toHaveBeenLastCalledWith({ id: "a", text: "Division par zéro" });
+    expect(screen.queryByText("Exactement.")).toBeNull();
   });
 
   it("works without a handler", () => {

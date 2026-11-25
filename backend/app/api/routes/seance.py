@@ -14,6 +14,7 @@ import logging
 from fastapi import APIRouter, Response
 from starlette.concurrency import run_in_threadpool
 from app.api.turn_wait import after_turn_released
+from app.domain.errors import ConversationBusy
 
 from app.api.deps import (
     CurriculumCacheDep,
@@ -132,4 +133,9 @@ async def report_turn(
             extra={"user_id": user.id, "chapter_id": chapter.id, "added": len(payload.entries), "rows": len(stored)},
         )
 
-    await after_turn_released(work)
+    try:
+        await after_turn_released(work)
+    except ConversationBusy:
+        log.warning("seance_store_failed", extra={"chapter_id": payload.chapter_id,
+                    "added": len(payload.entries), "reason": "ConversationBusy"})
+        raise

@@ -4,8 +4,7 @@
  *
  * Every card is drawn by the board's own `CardView`, in reading mode: no answer reaches
  * anyone, there is no page-turn button and no history strip. A worked example shows all
- * its steps (it always does); a check question reveals its right option and its feedback
- * only once an option is picked. Title cards are skipped: the section heading says it.
+ * its steps (it always does); a check question never invents a verdict. Title cards are skipped: the section heading says it.
  * The exchange between the boards is behind a toggle, rendered by the transcript's own
  * `Entry`.
  */
@@ -108,6 +107,9 @@ function NotebookSectionView({
   exchanges: boolean;
 }) {
   const language = useCourseLanguage();
+  const submissions = new Map(
+    items.filter((item) => item.kind === "submission").map((item) => [item.exercise_id, item]),
+  );
   // Title cards are said by the heading, the exchange shown only when asked for: a section
   // can be left with nothing (a title card alone), which the page says.
   const shown = items.filter((item) =>
@@ -128,8 +130,23 @@ function NotebookSectionView({
         shown.map((item, i) =>
           item.kind === "card" ? (
             <div key={i} className="break-inside-avoid" data-card={item.card.kind}>
-              <CardView card={item.card} reread />
+              <CardView
+                card={
+                  (item.card.kind === "exercise" || item.card.kind === "check_question") &&
+                  item.card.exercise_id &&
+                  submissions.has(item.card.exercise_id)
+                    ? { ...item.card, submission: submissions.get(item.card.exercise_id)! }
+                    : item.card
+                }
+                reread
+              />
             </div>
+          ) : item.kind === "submission" ? (
+            <Entry
+              key={i}
+              entry={{ id: `${section.id}-${i}`, role: "learner", text: item.answer }}
+              onShowBoard={noop}
+            />
           ) : (
             <Entry key={i} entry={asEntry(item, `${section.id}-${i}`)} onShowBoard={noop} />
           ),
@@ -140,7 +157,10 @@ function NotebookSectionView({
 }
 
 /** A said line as the transcript renders it. */
-function asEntry(item: Exclude<NotebookItem, { kind: "card" }>, id: string): TranscriptEntry {
+function asEntry(
+  item: Extract<NotebookItem, { kind: "tutor" | "learner" }>,
+  id: string,
+): TranscriptEntry {
   return item.kind === "learner"
     ? { id, role: "learner", text: item.text }
     : { id, role: "tutor", text: item.text, blockId: 0 };

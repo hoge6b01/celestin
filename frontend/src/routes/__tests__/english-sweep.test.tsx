@@ -413,7 +413,7 @@ const notebookApi: Handler = (method, path) => {
 };
 
 describe("the English sweep: the cahier", () => {
-  it("its sections, the exchange, a revealed answer and the empty state", () =>
+  it("its sections, the exchange, a neutral choice and the empty state", () =>
     withLocale("en", async () => {
       open("/courses/c1/chapters/h1/notebook", notebookApi);
       await screen.findByRole("heading", { name: "Vitesse moyenne" });
@@ -421,7 +421,7 @@ describe("the English sweep: the cahier", () => {
       fireEvent.click(screen.getByRole("switch", { name: "Show the conversation" }));
       await screen.findByText("Le mètre par seconde, je pense.");
       fireEvent.click(screen.getByRole("button", { name: /La seconde/ }));
-      await screen.findByText(/une distance divisée/);
+      expect(screen.queryByText(/une distance divisée/)).toBeNull();
       clean();
       cleanup();
       open("/courses/c1/chapters/h1/notebook", (method, path) =>

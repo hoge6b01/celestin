@@ -30,6 +30,7 @@ export function ConversationScreen({
   headerAction,
   composerFooter,
   top,
+  revision = false,
 }: {
   session: TutorSession;
   /** The call's controls; absent in a mode without voice (a révision, spec 020 D5). */
@@ -41,6 +42,7 @@ export function ConversationScreen({
   composerFooter?: ReactNode;
   /** A phone's line above the board. */
   top?: ReactNode;
+  revision?: boolean;
 }) {
   const said = useLearnerSentences();
   const health = useHealth();
@@ -69,6 +71,9 @@ export function ConversationScreen({
       cards={session.boards}
       onSelect={session.showBoard}
       onAnswer={onAnswer}
+      onSubmit={session.submit}
+      busy={session.status === "streaming" || (voice !== undefined && voice.phase !== "off")}
+      revision={revision}
     />
   );
 

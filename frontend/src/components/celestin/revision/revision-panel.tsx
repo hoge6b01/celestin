@@ -199,6 +199,7 @@ function LiveRevision({
       <div className="min-h-0 flex-1">
         <ConversationScreen
           session={session}
+          revision
           courseId={course.id}
           subject={course.subject}
           headerAction={<Actions onBilan={() => setBilan(true)} onNew={onNew} />}
