@@ -962,5 +962,6 @@
   "answer_basis_material": "Source: solution in the material.",
   "answer_basis_computed": "Source: calculated solution.",
   "answer_basis_both": "Source: material and calculated solution.",
-  "answer_revision_full_or_unavailable": "This revision is full or the exercise cannot be checked here."
+  "answer_revision_full_or_unavailable": "This revision is full or the exercise cannot be checked here.",
+  "answer_revision_closed": "This revision has ended."
 }

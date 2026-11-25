@@ -24,6 +24,7 @@ import { CardView, VerdictLine } from "../whiteboard";
 import {
   applySubmission,
   EMPTY_SESSION,
+  markInterrupted,
   reduce,
   sessionFromEntries,
   useTutorSession,
@@ -56,6 +57,73 @@ afterEach(() => {
 });
 
 describe("bound answer cards", () => {
+  it("marks only pending cards unavailable on errors and stopped turns", () => {
+    let state = reduce(EMPTY_SESSION, {
+      event: "board.set",
+      card: exercise("one", true),
+      marker: "stored",
+    });
+    state = reduce(state, { event: "board.set", card: exercise("two"), marker: "pending" });
+    for (const stopped of [
+      reduce(state, { event: "error", code: "provider", message: "failed" }),
+      reduce(state, { event: "turn.end", reason: "cancelled", usage: {} }),
+      markInterrupted(state),
+    ]) {
+      expect(stopped.boards[0]).toMatchObject({ eligible: true });
+      expect(stopped.boards[1]).toMatchObject({ eligible: false, reason: "turn_not_stored" });
+      expect(stopped.board).toMatchObject({ exercise_id: "two", eligible: false });
+    }
+  });
+
+  it("does not repeat the source when a correct answer matches the material", () => {
+    const { rerender } = render(<VerdictLine submission={result} />);
+    expect(screen.getByRole("status").querySelectorAll("p")).toHaveLength(1);
+    rerender(<VerdictLine submission={{ ...result, basis: "both" }} />);
+    expect(screen.getByRole("status").querySelectorAll("p")).toHaveLength(2);
+  });
+
+  it("distinguishes closed and full revisions in cards and submission failures", async () => {
+    await withLocale("de", async () => {
+      const submit = vi.fn(async () => {
+        throw new ApiError("exercise_unavailable", "server", 409, [], "revision_closed");
+      });
+      const { rerender } = render(
+        <CardView
+          card={{ ...exercise("one", false), reason: "revision_closed" } as BoardCard}
+          onSubmit={submit}
+        />,
+      );
+      expect(screen.getByText("Diese Wiederholung ist beendet.")).toBeTruthy();
+      rerender(
+        <CardView
+          card={{ ...exercise("one", false), reason: "revision_full" } as BoardCard}
+          onSubmit={submit}
+        />,
+      );
+      expect(screen.getByText("Diese Wiederholung ist voll.")).toBeTruthy();
+      rerender(<CardView card={exercise("one", true)} onSubmit={submit} />);
+      const input = screen.getByRole("textbox");
+      fireEvent.change(input, { target: { value: "374" } });
+      fireEvent.submit(input.closest("form")!);
+      expect((await screen.findByRole("alert")).textContent).toBe(
+        "Diese Wiederholung ist beendet.",
+      );
+      rerender(
+        <CardView
+          card={{
+            kind: "check_question",
+            question: "Q",
+            options: [{ id: "A", text: "A" }],
+            exercise_id: "two",
+            eligible: false,
+            reason: "revision_closed",
+          }}
+          onSubmit={submit}
+        />,
+      );
+      expect(screen.getByText("Diese Wiederholung ist beendet.")).toBeTruthy();
+    });
+  });
   it("enables only stored ids and updates a non-current card; replay restores its verdict", () => {
     let state = reduce(EMPTY_SESSION, { event: "board.set", card: exercise("one"), marker: "one" });
     state = reduce(state, { event: "board.set", card: exercise("two"), marker: "two" });

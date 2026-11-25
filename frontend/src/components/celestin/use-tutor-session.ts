@@ -123,6 +123,16 @@ function mapBoards(state: SessionState, update: (card: BoardCard) => BoardCard):
   return { ...state, boards, board: selected < 0 ? state.board : (boards[selected] ?? null) };
 }
 
+function refuseUnstoredCards(state: SessionState): SessionState {
+  return mapBoards(state, (card) =>
+    (card.kind === "exercise" || card.kind === "check_question") &&
+    card.exercise_id &&
+    card.eligible == null
+      ? { ...card, eligible: false, reason: "turn_not_stored" }
+      : card,
+  );
+}
+
 export function applySubmission(state: SessionState, submission: CardSubmission): SessionState {
   const updated = mapBoards(state, (card) =>
     (card.kind === "exercise" || card.kind === "check_question") &&
@@ -351,7 +361,8 @@ export function reduce(state: SessionState, event: SessionEvent): SessionState {
       };
     }
 
-    case "error":
+    case "error": {
+      state = refuseUnstoredCards(state);
       return {
         ...state,
         entries: [
@@ -359,8 +370,10 @@ export function reduce(state: SessionState, event: SessionEvent): SessionState {
           { id: nextId(), role: "error", text: event.message, code: event.code },
         ],
       };
+    }
 
     case "turn.end":
+      if (event.reason === "cancelled") return refuseUnstoredCards(state);
       if (event.reason !== "max_rounds") return state;
       return {
         ...state,
@@ -392,7 +405,7 @@ export function markInterrupted(state: SessionState): SessionState {
       break;
     }
   }
-  return { ...state, entries };
+  return refuseUnstoredCards({ ...state, entries });
 }
 
 /** A marker of the interface's own, at the end of the transcript: « séance reprise ». */
@@ -687,6 +700,8 @@ function useSession(options: ParcoursSessionOptions | TransportSessionOptions) {
         request_id: requestId(),
       };
       try {
+        // Preserve the learner's order: a stopped turn's report must land first.
+        if (pendingReportRef.current) await pendingReportRef.current;
         const deadline = Date.now() + 5000;
         let result: SubmissionResponse;
         while (true) {

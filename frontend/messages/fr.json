@@ -962,5 +962,6 @@
   "answer_basis_material": "Source : solution du cours.",
   "answer_basis_computed": "Source : solution calculée.",
   "answer_basis_both": "Source : cours et solution calculée.",
-  "answer_revision_full_or_unavailable": "Cette révision est pleine ou l’exercice ne peut pas être vérifié ici."
+  "answer_revision_full_or_unavailable": "Cette révision est pleine ou l’exercice ne peut pas être vérifié ici.",
+  "answer_revision_closed": "Cette révision est terminée."
 }

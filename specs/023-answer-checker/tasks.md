@@ -167,6 +167,10 @@ card shows the pick without colour.
   uncoloured without feedback; bound pick submits `source: "choice"` and shows the checker's
   verdict; old cards with `correct_option_id` stay uncoloured. Tests: per mode, old card.
 - [x] 6.5 Catalog keys in `fr`, `en`, `nl`, `de` for every new text; language sweeps green.
+- [x] 6.6 Follow-up: submissions wait for a stopped turn's report; failed or stopped turns mark
+  unconfirmed cards unavailable. Tests: session hook and reducer.
+- [x] 6.7 Follow-up: distinguish a closed revision from a full one in four languages; avoid
+  repeating the material source for a correct answer. Tests: card and verdict rendering.
 
 ## Phase 7 — Tutor prompts and probes
 
@@ -200,14 +204,18 @@ and a variant in the card, and sees verdicts with their source.
 
 Recorded here during implementation and reported to the owner at the end.
 
+- Phase 6 follow-up: a stopped or failed turn marks unconfirmed presentations unavailable;
+  submissions wait for any pending stopped-turn report. Closed revisions have their own message,
+  and the correct/material verdict does not repeat its source (owner instruction).
 - Phase 6, design §3.15: verdict and basis are rendered as separate translated sentences rather
-  than 24 combined catalog keys; every verdict × basis combination remains available in all four
+  than 24 combined catalog keys (except correct/material, which combines both); every verdict × basis combination remains available in all four
   languages. A `turn.stored` event does not say why an omitted revision presentation is unavailable,
   so its note says the revision is full or the exercise cannot be checked. Notebook reads retain
   card presentation ids solely to join stored submissions to cards; notebook cards remain read-only.
 - Phase 6 verification: the fake-provider lesson and revision flows and notebook replay are tested
   at page level. A real browser check remains open: Chromium cannot start in the execution sandbox
-  because its socket operation is refused. No real model was used.
+  because its socket operation is refused. The owner assigned this browser check to Claude.
+  No real model was used.
 - Phase 5 follow-up: a reported stopped turn logs `seance_store_failed` only after the five-second
   busy retry expires, not for each retry.
 - Phase 5 follow-up: a stopped parcours report and the next parcours or revision turn retry a

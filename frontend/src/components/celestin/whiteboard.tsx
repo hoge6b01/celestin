@@ -151,7 +151,7 @@ export function VerdictLine({ submission }: { submission: CardSubmission }) {
           ? m.answer_correct_material()
           : VERDICT[verdict]()}
       </p>
-      <p>{BASIS[basis]()}</p>
+      {!(verdict === "correct" && basis === "material") && <p>{BASIS[basis]()}</p>}
       {expected && <p>{m.answer_expected({ example: expected })}</p>}
     </div>
   );
@@ -159,8 +159,8 @@ export function VerdictLine({ submission }: { submission: CardSubmission }) {
 
 function unavailableMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.reason === "revision_full" || error.reason === "revision_closed")
-      return m.answer_revision_full();
+    if (error.reason === "revision_closed") return m.answer_revision_closed();
+    if (error.reason === "revision_full") return m.answer_revision_full();
     return error.message;
   }
   return m.answer_failed();
@@ -239,11 +239,13 @@ function ExerciseBoard({
             </button>
             {!busy && card.eligible === false && (
               <p>
-                {card.reason === "revision_closed" || card.reason === "revision_full"
-                  ? m.answer_revision_full()
-                  : revision && !card.reason
-                    ? m.answer_revision_full_or_unavailable()
-                    : m.answer_unavailable()}
+                {card.reason === "revision_closed"
+                  ? m.answer_revision_closed()
+                  : card.reason === "revision_full"
+                    ? m.answer_revision_full()
+                    : revision && !card.reason
+                      ? m.answer_revision_full_or_unavailable()
+                      : m.answer_unavailable()}
               </p>
             )}
             {error && <p role="alert">{error}</p>}
@@ -323,11 +325,13 @@ function CheckQuestionBoard({
         {card.status === "needs_review" && <p lang={getLocale()}>{m.answer_review()}</p>}
         {!busy && card.exercise_id && card.eligible === false && !reread && (
           <p lang={getLocale()}>
-            {card.reason === "revision_closed" || card.reason === "revision_full"
-              ? m.answer_revision_full()
-              : revision && !card.reason
-                ? m.answer_revision_full_or_unavailable()
-                : m.answer_unavailable()}
+            {card.reason === "revision_closed"
+              ? m.answer_revision_closed()
+              : card.reason === "revision_full"
+                ? m.answer_revision_full()
+                : revision && !card.reason
+                  ? m.answer_revision_full_or_unavailable()
+                  : m.answer_unavailable()}
           </p>
         )}
         {error && (

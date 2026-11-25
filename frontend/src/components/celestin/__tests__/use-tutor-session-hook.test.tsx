@@ -361,6 +361,64 @@ describe("a stopped turn is reported, a failed one is not (018 D7)", () => {
     expect(reportTurn).toHaveBeenCalledTimes(1);
   });
 
+  it("waits for the stopped turn's report before posting an answer", async () => {
+    const report = deferred();
+    vi.mocked(reportTurn).mockReturnValueOnce(report.promise);
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          submission_id: "s1",
+          exercise_id: "e1",
+          verdict: "correct",
+          basis: "material",
+        }),
+        { status: 200 },
+      ),
+    );
+    try {
+      stoppable();
+      const initialState = sessionFromEntries([
+        {
+          kind: "tool",
+          name: "display_board",
+          marker: "old card",
+          arguments: {
+            card: {
+              kind: "exercise",
+              title: "T",
+              statement: "S",
+              exercise_id: "e1",
+              eligible: true,
+            },
+          },
+        },
+      ]);
+      const { result } = renderHook(() =>
+        useTutorSession({ ...SCOPE, initialProgress: PROGRESS, initialState }),
+      );
+      act(() => result.current.send("montre-moi"));
+      await waitFor(() => expect(result.current.boards).toHaveLength(2));
+      act(() => result.current.cancel());
+      expect(reportTurn).toHaveBeenCalledTimes(1);
+      scripted(OPENING);
+      let submission!: Promise<void>;
+      act(() => {
+        submission = result.current.submit("e1", "374", "card");
+      });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(fetch).not.toHaveBeenCalled();
+      await act(async () => {
+        report.resolve();
+        await submission;
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch.mock.calls[0]![0]).toBe("/api/answers");
+      expect(vi.mocked(streamTurn).mock.calls[1]![1]).toBeNull();
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+
   it("sends the next turn even when the report fails: that partial turn is just not stored", async () => {
     vi.mocked(reportTurn).mockRejectedValueOnce(new Error("429"));
     stoppable();

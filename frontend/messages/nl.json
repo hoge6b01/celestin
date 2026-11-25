@@ -962,5 +962,6 @@
   "answer_basis_material": "Bron: oplossing in het lesmateriaal.",
   "answer_basis_computed": "Bron: berekende oplossing.",
   "answer_basis_both": "Bron: lesmateriaal en berekende oplossing.",
-  "answer_revision_full_or_unavailable": "Deze herhaling is vol of de oefening kan hier niet worden gecontroleerd."
+  "answer_revision_full_or_unavailable": "Deze herhaling is vol of de oefening kan hier niet worden gecontroleerd.",
+  "answer_revision_closed": "Deze herhaling is beëindigd."
 }

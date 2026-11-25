@@ -962,5 +962,6 @@
   "answer_basis_material": "Grundlage: Lösung im Material.",
   "answer_basis_computed": "Grundlage: berechnete Lösung.",
   "answer_basis_both": "Grundlage: Material und berechnete Lösung.",
-  "answer_revision_full_or_unavailable": "Diese Wiederholung ist voll oder die Aufgabe kann hier nicht geprüft werden."
+  "answer_revision_full_or_unavailable": "Diese Wiederholung ist voll oder die Aufgabe kann hier nicht geprüft werden.",
+  "answer_revision_closed": "Diese Wiederholung ist beendet."
 }
