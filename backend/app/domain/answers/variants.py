@@ -18,6 +18,7 @@ from app.domain.answers.kinds import UNDEFINED, Bound, Exact, Interval, Interval
 from app.domain.answers.readers import UnsupportedExact, _expression_value, read_number
 from app.domain.expression import ExprError, parse
 from app.domain.language import CourseLanguage, by_language
+from app.domain.notation import THOUSANDS_DOT
 
 
 @dataclass(frozen=True)
@@ -54,13 +55,31 @@ _TOLERANCE = by_language(fr="Tolérance : ±{value}.", en="Tolerance: ±{value}.
                          nl="Tolerantie: ±{value}.", de="Toleranz: ±{value}.")
 _ROUND_NAMED = by_language(fr={-1: "Arrondis à la dizaine près.", -2: "Arrondis à la centaine près.",
                                -3: "Arrondis au millier près."}, en={}, nl={}, de={})
+_DECIMAL_COMMA = by_language(fr=True, en=False, nl=True, de=True)
+_GROUPED_POINT = by_language(fr=False, en=False, nl=False, de=True)
+
+
+def _display_math(text: str, language: CourseLanguage, *, grouped: bool = False) -> str:
+    """Show the task's operators and decimal separators in the course's notation."""
+    text = text.replace("*", "·")
+    if not _DECIMAL_COMMA[language]:
+        return text
+
+    def number(match: re.Match[str]) -> str:
+        written = match.group()
+        if grouped and _GROUPED_POINT[language] and THOUSANDS_DOT.fullmatch(written):
+            return written
+        return written.replace(".", ",")
+
+    return re.sub(r"(?<![\d.,])\d+(?:[.,]\d+)*", number, text)
 
 
 def task_statement(task: Evaluate | Solve, rule: Rule, language: CourseLanguage) -> str:
     if isinstance(task, Evaluate):
-        statement = _EVALUATE[language].format(expression=task.expression, variable=task.variable, at=task.at)
+        statement = _EVALUATE[language].format(expression=_display_math(task.expression, language), variable=task.variable,
+                                                at=_display_math(task.at, language, grouped=True))
     else:
-        statement = _SOLVE[language].format(relation=task.relation)
+        statement = _SOLVE[language].format(relation=_display_math(task.relation, language))
     if rule.mode in ("round", "approx") and rule.round is not None:
         if rule.round > 0:
             statement += " " + _ROUND_DECIMALS[language].format(digits=rule.round)

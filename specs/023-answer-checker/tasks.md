@@ -147,7 +147,7 @@ turn's model input contains the submission line in German.
 - [x] 5.4 Logs `answer_checked`, `answer_refused`, `exercise_bound`, `exercise_unbound`,
   `turn_stored` (ids and codes only). Tests: log assertions without content.
 
-## Phase 6 — Frontend (implementation complete; browser verification pending)
+## Phase 6 — Frontend (complete; browser verification passed)
 
 **Goal:** the student answers in the card, sees the verdict with its source, and no choice card
 shows an unverified verdict anywhere. **Verify:** in the browser (fake or real provider) a bound
@@ -171,6 +171,9 @@ card shows the pick without colour.
   unconfirmed cards unavailable. Tests: session hook and reducer.
 - [x] 6.7 Follow-up: distinguish a closed revision from a full one in four languages; avoid
   repeating the material source for a correct answer. Tests: card and verdict rendering.
+- [x] 6.8 Follow-up: remove Markdown emphasis from material statements, compare a unitless
+  answer in the key's unit, and display variant expressions in course notation. Tests: all four
+  languages, choice statements and unit comparisons.
 
 ## Phase 7 — Tutor prompts and probes
 
@@ -204,6 +207,10 @@ and a variant in the card, and sees verdicts with their source.
 
 Recorded here during implementation and reported to the owner at the end.
 
+- Phase 6 follow-up, owner-approved: remove paired Markdown strong emphasis from cut exercise
+  statements, use course notation in computed task statements, and compare an answer without a
+  unit in the key's unit before reporting a missing unit. Incompatible explicit units still give
+  `unit_differs`; matching or incorrect values follow the requested precedence.
 - Phase 6 follow-up: a stopped or failed turn marks unconfirmed presentations unavailable;
   submissions wait for any pending stopped-turn report. Closed revisions have their own message,
   and the correct/material verdict does not repeat its source (owner instruction).
@@ -212,9 +219,9 @@ Recorded here during implementation and reported to the owner at the end.
   languages. A `turn.stored` event does not say why an omitted revision presentation is unavailable,
   so its note says the revision is full or the exercise cannot be checked. Notebook reads retain
   card presentation ids solely to join stored submissions to cards; notebook cards remain read-only.
-- Phase 6 verification: the fake-provider lesson and revision flows and notebook replay are tested
-  at page level. A real browser check remains open: Chromium cannot start in the execution sandbox
-  because its socket operation is refused. The owner assigned this browser check to Claude.
+- Phase 6 browser verification passed by Claude with a database copy and a local stub provider:
+  activation after `turn.stored`, verdicts, choice and variant cards, reload, stop followed by a
+  correctly ordered submission, notebook, bound revision and legacy `correct_option_id` cards.
   No real model was used.
 - Phase 5 follow-up: a reported stopped turn logs `seance_store_failed` only after the five-second
   busy retry expires, not for each retry.

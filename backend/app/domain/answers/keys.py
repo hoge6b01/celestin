@@ -388,6 +388,12 @@ def choice_options_present(statement: str, key: ChoiceKey) -> bool:
     return True
 
 
+def _plain_emphasis(text: str) -> str:
+    """Remove paired Markdown strong emphasis, preserving its contents as plain text."""
+    return re.sub(r"(?<![\\\w])(\*\*|__)(?=\S)(.+?)(?<=\S)(?<!\\)\1(?!\w)", r"\2", text,
+                  flags=re.DOTALL)
+
+
 def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
                        *, pack_key: PackKey | None = None) -> str | None:
     parts = ref.split(maxsplit=1)
@@ -416,7 +422,8 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
             lines.append(line)
     if not active or not cut_found:
         return None
-    statement = "\n".join(lines).strip()
+    statement = _plain_emphasis("\n".join(lines).strip())
+    lines = statement.splitlines()
     if (not statement or _contains_label(statement, language) or _FIGURE.search(statement)
             or re.search(MEASURE_WORDS[language], statement, re.I)):
         return None

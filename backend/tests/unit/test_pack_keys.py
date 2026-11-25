@@ -234,6 +234,31 @@ def test_choice_statement_keeps_option_lines_in_each_language(language, label, o
     assert exercise_statement(pack, "6.1.1", language) == f"Choose.\n{option_lines}"
 
 
+@pytest.mark.parametrize("language,label", [("de", "Schlüssel"), ("fr", "Clé"),
+                                             ("en", "Key"), ("nl", "Sleutel")])
+@pytest.mark.parametrize("strong", ["**", "__"])
+def test_strong_emphasis_is_removed_from_exercise_and_choice_statements(language, label, strong):
+    pack = (f"## 6. Tasks\n### 6.1\n#### 6.1.1\n{strong}Calculate 2+2.{strong}\n"
+            f"**{label}:** number 4\n#### 6.1.2\n{strong}Choose:\n(A) 3\n(B) 4\n(C) 5{strong}\n"
+            f"**{label}:** choice B of A B C\n")
+    assert exercise_statement(pack, "6.1.1", language) == "Calculate 2+2."
+    assert exercise_statement(pack, "6.1.2", language) == "Choose:\n(A) 3\n(B) 4\n(C) 5"
+
+
+@pytest.mark.parametrize("language,label,answer", [("de", "Schlüssel", "Antwort"), ("fr", "Clé", "Réponse"),
+                                                    ("en", "Key", "Answer"), ("nl", "Sleutel", "Antwoord")])
+def test_strong_emphasis_cannot_hide_a_solution_label(language, label, answer):
+    pack = (f"## 6. Tasks\n### 6.1\n#### 6.1.1\nCalculate. __{answer}: x = 4__\n"
+            f"**{label}:** number 4\n")
+    assert exercise_statement(pack, "6.1.1", language) is None
+
+
+def test_removing_emphasis_preserves_unpaired_delimiters_inside_mathematics():
+    pack = ("## 6. Tasks\n### 6.1\n#### 6.1.1\n**Calculate** x**2 + y**2 and x__1__ in context.\n"
+            "**Key:** number 4\n")
+    assert exercise_statement(pack, "6.1.1", "en") == "Calculate x**2 + y**2 and x__1__ in context."
+
+
 @pytest.mark.parametrize("options", ["A) 3\nB) 4", "A) 3\nB) 4\nB) 5\nC) 6", "A) 3\nB) \nC) 5",
                                      "A) 3\nB) 4\nC) 5\nD) 6"])
 def test_incomplete_or_ambiguous_choice_statement_is_unbindable(options):

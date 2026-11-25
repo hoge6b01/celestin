@@ -32,6 +32,7 @@ SPECIAL_KEYS = {
     "scientific": NumberKey(Quantity(F(11500), 0, None, "11500")),
     "remainder": NumberKey(Quantity(F(4), 0, None, "4"), remainder=F(7)),
     "unit": NumberKey(Quantity(F(90), 0, read_unit("km/h"), "90 km/h")),
+    "length_3740": NumberKey(Quantity(F(3740), 0, read_unit("m"), "3740 m")),
     "plusminus": SetKey((F(-3), F(3))),
     "empty": SetKey(()),
     "reals": SetKey("reals"),
@@ -77,6 +78,23 @@ def test_rounding_units_and_required_forms():
     assert check(NumberKey(Quantity(F(50), 0, None, "50"), Rule("round", round=-1)), "46", "de").verdict == "correct"
     assert check(NumberKey(Quantity(F(2), 0, None, "2"), Rule("round")), "2", "de").verdict == "undecided"
     assert check(NumberKey(Quantity(F(1, 2), 0, None, "1/2"), form="fraction"), "0,5", "de").verdict == "form_differs"
+
+
+@pytest.mark.parametrize("language", ["fr", "en", "nl", "de"])
+def test_missing_unit_compares_the_value_in_the_keys_unit(language):
+    key = NumberKey(Quantity(F(3740), 0, read_unit("m"), "3740 m"))
+    assert check(key, "374", language).verdict == "incorrect"
+    assert check(key, "3740", language).verdict == "unit_differs"
+    assert check(key, "3740 kg", language).verdict == "unit_differs"
+    assert check(key, "374000 cm", language).verdict == "correct"
+    assert check(key, "3740 m", language).verdict == "correct"
+    assert check(key, "374 kg", language).verdict == "unit_differs"
+
+    speed = NumberKey(Quantity(F(90), 0, read_unit("km/h"), "90 km/h"))
+    assert check(speed, "90", language).verdict == "unit_differs"
+    assert check(speed, "25", language).verdict == "incorrect"
+    assert check(speed, "25 m/s", language).verdict == "correct"
+    assert check(NumberKey(Quantity(F(3740), 0, None, "3740")), "3740 m", language).verdict == "unit_differs"
 
 
 def test_checker_never_raises_on_arbitrary_input():

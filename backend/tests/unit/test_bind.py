@@ -69,7 +69,7 @@ def test_variant_generates_statement_and_is_computed():
     ctx = context()
     result = show({"kind": "exercise", "title": "Variante", "statement": "erfunden",
                    "check": {"task": {"kind": "number", "evaluate": "2*x", "at": "3", "variable": "x"}}}, ctx)
-    assert "2*x" in result.card.statement and "erfunden" not in result.card.statement
+    assert "2·x" in result.card.statement and "erfunden" not in result.card.statement
     assert result.card.status == "computed" and len(ctx.presentations) == 1
 
 

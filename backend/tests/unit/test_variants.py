@@ -94,6 +94,23 @@ def test_generated_statements_are_present_in_every_language(language):
     assert "2" in task_statement(Solve("x⁵=2", "x"), Rule("round", round=2), language)
 
 
+@pytest.mark.parametrize("language,number,at", [("fr", "3,5", "1,5"), ("en", "3.5", "1.5"),
+                                                 ("nl", "3,5", "1,5"), ("de", "3,5", "1,5")])
+def test_variants_display_course_notation_in_all_languages(language, number, at):
+    evaluated = task_statement(Evaluate("3.5*x+2", "x", "1.5"), Rule(), language)
+    solved = task_statement(Solve("3.5*x=7", "x"), Rule(), language)
+    assert f"{number}·x+2" in evaluated and f"x = {at}" in evaluated
+    assert f"{number}·x=7" in solved
+    assert "*" not in evaluated and "*" not in solved
+    assert task_key(Evaluate("3.5*x+2", "x", "1.5"), "number", Rule(), language).quantity.value == F(29, 4)
+
+
+def test_german_grouped_evaluation_point_is_not_reinterpreted_as_decimal():
+    task = Evaluate("3*x", "x", "12.500")
+    assert task_statement(task, Rule(), "de") == "Berechne 3·x für x = 12.500."
+    assert task_key(task, "number", Rule(), "de").quantity.value == F(37500)
+
+
 def test_the_displayed_rule_is_visible_in_the_generated_statement():
     assert "2 Nachkommastellen" in task_statement(Solve("x⁵=2", "x"), Rule("round", round=2), "de")
     assert "Vielfache von 10" in task_statement(Evaluate("x", "x", "4"), Rule("round", round=-1), "de")

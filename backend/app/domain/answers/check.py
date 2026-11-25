@@ -113,9 +113,10 @@ def _number(key: NumberKey, answer: str, language: CourseLanguage, basis: Basis)
     if read is None:
         return result("unreadable")
     actual, expected = read.quantity, key.quantity
-    if (actual.unit is None) != (expected.unit is None):
+    missing_unit = actual.unit is None and expected.unit is not None
+    if actual.unit is not None and expected.unit is None:
         return result("unit_differs")
-    elif actual.unit is not None and expected.unit is not None:
+    if actual.unit is not None and expected.unit is not None:
         value = convert(actual.value, actual.unit, expected.unit)
     else:
         value = actual.value
@@ -126,6 +127,8 @@ def _number(key: NumberKey, answer: str, language: CourseLanguage, basis: Basis)
         return result(verdict)
     if key.remainder != read.remainder:
         return result("incorrect")
+    if missing_unit:
+        return result("unit_differs")
     if key.form and not _form_ok(key.form, read.form_text or actual.written, actual.unit, expected.unit):
         return result("form_differs")
     return result("correct")
