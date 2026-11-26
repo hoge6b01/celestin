@@ -10,8 +10,17 @@ from tests.conftest import tool_call
 from tests.fixtures.fake_llm import FakeLLM
 
 
-@pytest.mark.parametrize("language", ["fr", "en", "nl", "de"])
-async def test_checker_probe_binds_and_feeds_real_submissions(language):
+@pytest.mark.parametrize(("language", "wrong", "correct"), [
+    ("fr", "Réponse à 6.1.1 : « 374 » — Vérificateur : incorrect ; source : solution du matériel.",
+     "Réponse à 6.1.1 : « 3740 m » — Vérificateur : correct ; source : solution du matériel."),
+    ("en", "Answer to 6.1.1: “374” — Checker: incorrect; basis: material solution.",
+     "Answer to 6.1.1: “3740 m” — Checker: correct; basis: material solution."),
+    ("nl", "Antwoord bij 6.1.1: ‘374’ — Controle: onjuist; bron: oplossing in het materiaal.",
+     "Antwoord bij 6.1.1: ‘3740 m’ — Controle: juist; bron: oplossing in het materiaal."),
+    ("de", "Antwort zu 6.1.1: „374“ — Prüfer: falsch; Grundlage: Lösung im Material.",
+     "Antwort zu 6.1.1: „3740 m“ — Prüfer: richtig; Grundlage: Lösung im Material."),
+])
+async def test_checker_probe_binds_and_feeds_real_submissions(language, wrong, correct):
     settings = Settings(_env_file=None)
     prompts = PromptLibrary(settings.prompts_dir)
     chapter = chapter_for(prompts, language)
@@ -25,8 +34,10 @@ async def test_checker_probe_binds_and_feeds_real_submissions(language):
     ])
     await run_checker(TutorService(llm, prompts, settings), chapter, language)
     assert len(llm.calls) == 4
-    assert "374" in str(llm.calls[2]["input"])
-    assert "3740 m" in str(llm.calls[3]["input"])
+    assert {"role": "user", "content": wrong} in llm.calls[2]["input"]
+    assert {"role": "user", "content": correct} in llm.calls[3]["input"]
+    learner = llm.calls[0]["input"][-1]["content"]
+    assert "check.exercise" not in learner and "6.1.1" not in learner
 
 
 async def test_checker_probe_detects_solution_leak():

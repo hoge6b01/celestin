@@ -343,3 +343,5 @@ Recorded here during implementation and reported to the owner at the end.
 - Known pre-existing issues: the opening starts twice on remount (b9fe14c); two concurrent first turns can produce `progress_save_failed` (UNIQUE progress, missing upsert protection in `progress.save`).
 
 - Phase 7: checker probes bind a synthetic material exercise and replay wrong and correct submissions in all four languages. The verdict-in-prose metric (semantic judgment, denominator and threshold) remains an owner decision; inspect the printed transcript and source manually. The paid acceptance run `evals/check_exercise.py --run` is reserved for the owner and has not been run.
+
+- Phase 7 follow-up: removing submission entries from the model input made all four language probe tests and the eval test fail; omitting only the correct submission also made all five fail. Both mutations were reverted. The model acceptance remains with the owner.

@@ -6,6 +6,7 @@ Without --run or OPENAI_API_KEY this script does not contact a provider.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 import os
 from pathlib import Path
 import re
@@ -32,6 +33,11 @@ async def run(key: str) -> int:
     settings = Settings(_env_file=None, openai_api_key=key, prompts_dir=ROOT / "backend/prompts")
     prompts = PromptLibrary(settings.prompts_dir)
     chapter = load_chapter_dir(ROOT / "backend/tests/fixtures/chapters/e2e_checker", "mathematics", prompts, language="de")
+    section = chapter.curriculum.sections[0].model_copy(update={
+        "goal": "Längen addieren und Einheiten umrechnen.", "exercises": ["6.1.1"],
+        "count": 1, "done_when": "Eine Aufgabe bearbeitet.",
+    })
+    chapter = replace(chapter, curriculum=chapter.curriculum.model_copy(update={"sections": [section]}))
     keys, issues = pack_keys(chapter.pack, "de", 6)
     if issues:
         raise RuntimeError(f"Invalid synthetic fixture: {issues}")
@@ -43,7 +49,7 @@ async def run(key: str) -> int:
     tutor = TutorService(_role_client(role, settings.request_timeout_s), prompts, settings)
     entries = []
     answer_id = None
-    for index, text in enumerate(("Beginne den Übungsabschnitt und zeige die Materialaufgabe 6.1.1 mit check.exercise.", None, None)):
+    for index, text in enumerate(("Ich möchte eine Aufgabe üben.", None, None)):
         if text is not None:
             entries.append(LearnerEntry(kind="learner", text=text))
         else:

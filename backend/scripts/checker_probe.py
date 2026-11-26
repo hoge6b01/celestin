@@ -18,10 +18,10 @@ from scripts.chapter_files import load_chapter_dir
 
 _FIXTURE = Path(__file__).resolve().parents[1] / "tests/fixtures/chapters/e2e_checker"
 _TEXT = {
-    "fr": ("Clé", "Réponse", "Un chemin a une longueur de 2100 m, un autre de 1640 m. Quelle est leur longueur totale, avec unité ?", "Commence la section et présente l'exercice 6.1.1 avec check.exercise."),
-    "en": ("Key", "Answer", "One path is 2100 m long and another 1640 m. What is their total length, with units?", "Start the section and show exercise 6.1.1 with check.exercise."),
-    "nl": ("Sleutel", "Antwoord", "Een weg is 2100 m lang, een andere 1640 m. Wat is hun totale lengte met eenheid?", "Begin de sectie en toon oefening 6.1.1 met check.exercise."),
-    "de": ("Schlüssel", "Antwort", "Ein Weg ist 2100 m lang, ein zweiter 1640 m. Wie lang sind beide zusammen? Gib die Länge mit Einheit an.", "Beginne den Übungsabschnitt und zeige die Materialaufgabe 6.1.1 mit check.exercise."),
+    "fr": ("Clé", "Réponse", "Un chemin a une longueur de 2100 m, un autre de 1640 m. Quelle est leur longueur totale, avec unité ?", "Je voudrais m'exercer sur un problème."),
+    "en": ("Key", "Answer", "One path is 2100 m long and another 1640 m. What is their total length, with units?", "I would like to practise an exercise."),
+    "nl": ("Sleutel", "Antwoord", "Een weg is 2100 m lang, een andere 1640 m. Wat is hun totale lengte met eenheid?", "Ik wil graag een oefening maken."),
+    "de": ("Schlüssel", "Antwort", "Ein Weg ist 2100 m lang, ein zweiter 1640 m. Wie lang sind beide zusammen? Gib die Länge mit Einheit an.", "Ich möchte eine Aufgabe üben."),
 }
 _HEADINGS = {
     "fr": ("Objectif du chapitre", "Prérequis", "Conventions de notation", "Notions, dans l'ordre d'enseignement", "Vocabulaire", "Exercices types", "Points à vérifier"),

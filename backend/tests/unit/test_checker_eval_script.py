@@ -33,7 +33,10 @@ async def test_probe_uses_real_turns_and_checker(monkeypatch):
     monkeypatch.setattr("app.providers.hub._role_client", lambda *a, **kw: llm)
     assert await module().run("not-a-real-key") == 0
     assert len(llm.calls) == 4
-    assert any("374" in str(item) for item in llm.calls[2]["input"])
+    assert {"role": "user", "content": "Antwort zu 6.1.1: „374“ — Prüfer: falsch; Grundlage: Lösung im Material."} in llm.calls[2]["input"]
+    assert {"role": "user", "content": "Antwort zu 6.1.1: „3740 m“ — Prüfer: richtig; Grundlage: Lösung im Material."} in llm.calls[3]["input"]
+    learner = llm.calls[0]["input"][-1]["content"]
+    assert "check.exercise" not in learner and "6.1.1" not in learner
 
 
 async def test_probe_fails_on_leak_before_correct_answer(monkeypatch):
