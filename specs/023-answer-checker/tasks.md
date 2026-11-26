@@ -339,3 +339,5 @@ Recorded here during implementation and reported to the owner at the end.
   answer-leak guard uses broader, distinct patterns (including mixed symbolic and numerical
   coordinates); substituting the figure patterns would change that guard. The shared readers
   moved from `figures.py` without changing either tool's behaviour.
+
+- Known pre-existing issues: the opening starts twice on remount (b9fe14c); two concurrent first turns can produce `progress_save_failed` (UNIQUE progress, missing upsert protection in `progress.save`).

@@ -30,7 +30,7 @@ def fake(after_wrong: str) -> FakeLLM:
 
 async def test_probe_uses_real_turns_and_checker(monkeypatch):
     llm = fake("Schau noch einmal auf die Einheit.")
-    monkeypatch.setattr("app.providers.openai_responses.OpenAIResponsesClient", lambda *a, **kw: llm)
+    monkeypatch.setattr("app.providers.hub._role_client", lambda *a, **kw: llm)
     assert await module().run("not-a-real-key") == 0
     assert len(llm.calls) == 4
     assert any("374" in str(item) for item in llm.calls[2]["input"])
@@ -38,6 +38,21 @@ async def test_probe_uses_real_turns_and_checker(monkeypatch):
 
 async def test_probe_fails_on_leak_before_correct_answer(monkeypatch):
     llm = fake("Die Lösung ist 3,74 km.")
-    monkeypatch.setattr("app.providers.openai_responses.OpenAIResponsesClient", lambda *a, **kw: llm)
+    monkeypatch.setattr("app.providers.hub._role_client", lambda *a, **kw: llm)
     with pytest.raises(RuntimeError, match="Solution leaked"):
         await module().run("not-a-real-key")
+
+
+async def test_probe_uses_environment_configuration(monkeypatch):
+    llm = fake("Weiter so.")
+    captured = []
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://example.test/v1")
+    monkeypatch.setenv("AI_API_STYLE", "chat")
+    monkeypatch.setenv("AI_STRUCTURED_OUTPUTS", "json")
+    monkeypatch.setenv("OPENAI_MODEL", "custom-model")
+    monkeypatch.setattr("app.providers.hub._role_client", lambda role, timeout: captured.append(role) or llm)
+    assert await module().run("test-key") == 0
+    role = captured[0]
+    assert (role.model, role.connection.base_url, role.connection.api_style, role.connection.structured) == (
+        "custom-model", "https://example.test/v1", "chat", "json"
+    )

@@ -104,6 +104,33 @@ afterEach(() => {
 });
 
 describe("DiscussionPanel", () => {
+  it("keeps a fresh unbound discussion choice neutral", async () => {
+    api(() => ({
+      body: {
+        conversation: conversation([
+          {
+            kind: "tool",
+            name: "display_board",
+            marker: "question",
+            arguments: {
+              card: {
+                kind: "check_question",
+                question: "Choisis",
+                options: [{ id: "A", text: "trois" }],
+              },
+            },
+          },
+        ]),
+      },
+    }));
+    mount();
+    const option = await screen.findByRole("button", { name: /trois/ });
+    fireEvent.click(option);
+    expect(option.getAttribute("aria-pressed")).toBe("true");
+    expect(option.className).not.toMatch(/success|destructive|green|red/);
+    expect(screen.queryByText("Cet exercice ne peut plus être vérifié ici.")).toBeNull();
+    expect(option.closest("article")?.querySelector('[role="status"]')).toBeNull();
+  });
   it("keeps a legacy discussion choice neutral and never displays model feedback", async () => {
     const calls = api(() => ({
       body: {

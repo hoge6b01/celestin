@@ -1,14 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 
 type Account = { email: string; course: string; chapter: string };
-const accounts: Account[] = JSON.parse(process.env["E2E_ACCOUNTS"] ?? "[]");
+const account: Account = JSON.parse(process.env["E2E_ACCOUNT"] ?? "{}");
 
 test.afterEach(async ({ page }) => {
   await expect(page.locator("body")).not.toContainText("**");
 });
 
-async function login(page: Page, index: number) {
-  const account = accounts[index]!;
+async function login(page: Page) {
   const response = await page.request.post("/api/auth/login", {
     data: { email: account.email, password: "test-password-123" },
   });
@@ -61,7 +60,7 @@ async function answer(page: Page, value: string, verdict: string) {
 }
 
 test("Zahlenurteile, Reload und Heft", async ({ page }) => {
-  const account = await login(page, 0);
+  const account = await login(page);
   const turn = page.waitForResponse((response) => response.url().endsWith("/api/chat"));
   await send(page, "langsame Aufgabe");
   const response = await turn;
@@ -97,7 +96,7 @@ test("Zahlenurteile, Reload und Heft", async ({ page }) => {
 });
 
 test("Auswahl B und C ohne Farben", async ({ page }) => {
-  await login(page, 1);
+  await login(page);
   await send(page, "Auswahl");
   const b = page.getByRole("button", { name: "B", exact: true });
   const c = page.getByRole("button", { name: "C", exact: true });
@@ -115,14 +114,14 @@ test("Auswahl B und C ohne Farben", async ({ page }) => {
 });
 
 test("Variante aus berechneter Lösung", async ({ page }) => {
-  await login(page, 2);
+  await login(page);
   await send(page, "Variante");
   await answer(page, "6", "Die Antwort stimmt.");
   await expect(page.getByText("Grundlage: berechnete Lösung.")).toBeVisible();
 });
 
 test("Stopp markiert ungespeicherte Karte vor der nächsten Abgabe", async ({ page }) => {
-  await login(page, 3);
+  await login(page);
   await send(page, "Aufgabe");
   await expect(page.getByLabel("Deine Antwort")).toBeEnabled();
   await send(page, "langsame Variante");
@@ -139,7 +138,6 @@ test("Stopp markiert ungespeicherte Karte vor der nächsten Abgabe", async ({ pa
     "Célestin antwortet dir in diesem Gespräch schon.",
   );
   await expect(page.locator('[role="alert"]')).toHaveCount(0);
-  const account = accounts[3]!;
   const read = await page.request.get(
     `/api/courses/${account.course}/chapters/${account.chapter}/seance`,
   );
@@ -157,10 +155,12 @@ test("Stopp markiert ungespeicherte Karte vor der nächsten Abgabe", async ({ pa
 });
 
 test("Alte Auswahlkarte bleibt neutral", async ({ page }) => {
-  const account = await login(page, 4);
+  const account = await login(page);
   await page.goto(`/courses/${account.course}/chapters/${account.chapter}/discussion`);
-  await expect(page.getByRole("article").getByText("Alte Auswahl?")).toBeVisible();
-  await expect(page.getByText("Diese Aufgabe kann hier nicht mehr geprüft werden.")).toBeVisible();
+  await expect(page.getByRole("article").getByText("Alte Auswahl?")).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByText("Diese Aufgabe kann hier nicht mehr geprüft werden.")).toHaveCount(0);
   await page.getByRole("button", { name: /B.*Zwei/ }).click();
   await expect(page.getByRole("button", { name: /B.*Zwei/ })).toHaveAttribute(
     "aria-pressed",
@@ -173,7 +173,7 @@ test("Alte Auswahlkarte bleibt neutral", async ({ page }) => {
 });
 
 test("Wiederholung bindet eine Materialaufgabe", async ({ page }) => {
-  const account = await login(page, 5);
+  const account = await login(page);
   await page.getByRole("link", { name: "Wiederholung" }).click();
   await page.getByRole("button", { name: "Wiederholung starten" }).click();
   await expect

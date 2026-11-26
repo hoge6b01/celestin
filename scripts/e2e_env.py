@@ -28,7 +28,7 @@ def port() -> int:
         return sock.getsockname()[1]
 
 
-def seed(database: Path) -> list[dict[str, str]]:
+def seed(database: Path) -> dict[str, str]:
     sys.path.insert(0, str(BACKEND))
     from app.config import Settings
     from app.db.base import make_engine, make_session_factory
@@ -44,19 +44,16 @@ def seed(database: Path) -> list[dict[str, str]]:
         "kind": "check_question", "question": "Alte Auswahl?", "options": [
             {"id": "A", "text": "Eins"}, {"id": "B", "text": "Zwei"}],
         "correct_option_id": "B", "feedback": "Altes Feedback"}}}
-    accounts = []
     password = PasswordHasher(8192, 1, 1).hash("test-password-123")
-    for index in range(1):
-        email = f"student{index}@example.com"
-        user = repos.users.create(email, "Test", password, locale="de")
-        course, chapter = install_chapter(repos, PromptLibrary(settings.prompts_dir), settings, user_id=user.id,
-                                          directory=FIXTURE, course_name="Mathematik Test", language="de")
-        row = repos.chapters.first_of(course)
-        discussion = repos.conversations.start(user.id, chapter, row.content_version, mode="discussion")
-        repos.conversations.append(discussion.id, [legacy], expected_count=0, max_entries=400, max_chars=200000, cards=1)
-        accounts.append({"email": email, "course": course, "chapter": chapter})
+    email = "student@example.com"
+    user = repos.users.create(email, "Test", password, locale="de")
+    course, chapter = install_chapter(repos, PromptLibrary(settings.prompts_dir), settings, user_id=user.id,
+                                      directory=FIXTURE, course_name="Mathematik Test", language="de")
+    row = repos.chapters.first_of(course)
+    discussion = repos.conversations.start(user.id, chapter, row.content_version, mode="discussion")
+    repos.conversations.append(discussion.id, [legacy], expected_count=0, max_entries=400, max_chars=200000, cards=1)
     engine.dispose()
-    return accounts * 10
+    return {"email": email, "course": course, "chapter": chapter}
 
 
 def wait_ready(url: str, processes: list[subprocess.Popen]) -> None:
@@ -97,8 +94,8 @@ def main() -> int:
             env[f"{role}_API_KEY"] = "stub"
             env[f"{role}_API_STYLE"] = "chat"
         subprocess.run([str(PYTHON), "-m", "alembic", "upgrade", "head"], cwd=BACKEND, env=env, check=True)
-        accounts = seed(database)
-        env.update({"E2E_URL": f"http://127.0.0.1:{frontend_port}", "E2E_ACCOUNTS": json.dumps(accounts)})
+        account = seed(database)
+        env.update({"E2E_URL": f"http://127.0.0.1:{frontend_port}", "E2E_ACCOUNT": json.dumps(account)})
         subprocess.run(["npm", "run", "i18n"], cwd=FRONTEND, env=env, check=True)
         commands = [([str(PYTHON), "-m", "uvicorn", "tests.stub_provider.server:app", "--host", "127.0.0.1", "--port", str(stub_port)], BACKEND),
                     ([str(PYTHON), "-m", "uvicorn", "app.main:create_app", "--factory", "--host", "127.0.0.1", "--port", str(backend_port)], BACKEND),

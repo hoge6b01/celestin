@@ -19,10 +19,10 @@ async def run(key: str) -> int:
     from app.api.schemas.chat import LearnerEntry, SubmissionEntry
     from app.api.schemas.events import BoardSetEvent, TextDeltaEvent, TurnEnd
     from app.config import Settings
-    from app.domain.ai_config import Connection, OPENAI_BASE_URL
+    from app.domain.ai_config import Connection, RoleConfig
     from app.domain.answers.check import check
     from app.domain.answers.keys import pack_keys
-    from app.providers.openai_responses import OpenAIResponsesClient
+    from app.providers.hub import _role_client
     from app.services.conversations import entries_from_events
     from app.services.prompts import PromptLibrary
     from app.services.tools.context import TurnContext
@@ -38,8 +38,9 @@ async def run(key: str) -> int:
     ctx = TurnContext.from_progress(chapter.curriculum, [], None, save=lambda _: None, mode="parcours",
                                     pack=chapter.pack, language="de", course_id="synthetic-course",
                                     chapter_id=chapter.id, keys=keys, content_version=1)
-    model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
-    tutor = TutorService(OpenAIResponsesClient(Connection(OPENAI_BASE_URL, key), model, 120), prompts, settings)
+    connection = Connection(settings.openai_base_url, key, settings.ai_api_style, settings.ai_structured_outputs)
+    role = RoleConfig("tutor", settings.openai_model, None, connection)
+    tutor = TutorService(_role_client(role, settings.request_timeout_s), prompts, settings)
     entries = []
     answer_id = None
     for index, text in enumerate(("Beginne den Übungsabschnitt und zeige die Materialaufgabe 6.1.1 mit check.exercise.", None, None)):

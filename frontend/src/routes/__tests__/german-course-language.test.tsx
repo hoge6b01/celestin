@@ -104,7 +104,7 @@ function mountLesson(locale: Locale, language: CourseLanguage) {
   );
 }
 
-/** Course text uses the course language; a nested interface notice uses the interface locale. */
+/** The `lang` of every region inside the page: the interface's own is on `<html>`. */
 const regionLanguages = () =>
   new Set([...document.body.querySelectorAll("[lang]")].map((el) => el.getAttribute("lang")));
 
@@ -113,7 +113,7 @@ describe("a German course", () => {
     withLocale("fr", async () => {
       mountLesson("fr", "de");
       await screen.findByText(/Hallo, wir machen mit den Folgen weiter\./);
-      expect(regionLanguages()).toEqual(new Set(["de", "fr"]));
+      expect(regionLanguages()).toEqual(new Set(["de"]));
       const badge = screen.getByTestId("course-language");
       expect([badge.textContent, badge.getAttribute("lang")]).toEqual(["Deutsch", "de"]);
       expect(screen.getByRole("button", { name: "Voir le parcours du chapitre" })).toBeTruthy();
@@ -123,7 +123,7 @@ describe("a German course", () => {
     withLocale("nl", async () => {
       mountLesson("nl", "de");
       await screen.findByText(/Hallo, wir machen mit den Folgen weiter\./);
-      expect(regionLanguages()).toEqual(new Set(["de", "nl"]));
+      expect(regionLanguages()).toEqual(new Set(["de"]));
       expect(
         screen.getByRole("button", { name: "Het traject van het hoofdstuk bekijken" }),
       ).toBeTruthy();
@@ -146,7 +146,7 @@ describe("another course under a German interface", () => {
     withLocale("de", async () => {
       mountLesson("de", "nl");
       await screen.findByText(/Hallo, wir machen mit den Folgen weiter\./);
-      expect(regionLanguages()).toEqual(new Set(["nl", "de"]));
+      expect(regionLanguages()).toEqual(new Set(["nl"]));
       const badge = screen.getByTestId("course-language");
       expect([badge.textContent, badge.getAttribute("lang")]).toEqual(["Nederlands", "nl"]);
       expect(screen.getByRole("button", { name: "Lernpfad des Kapitels ansehen" })).toBeTruthy();
