@@ -1,9 +1,5 @@
 // @vitest-environment jsdom
-/**
- * Spec 011 task 4.6: an English course under each interface language. The course text is
- * English and says so with `lang="en"` (never `fr`), whatever the buttons around it say; and
- * under an English interface not a French word is left anywhere, course text included.
- */
+/** A fresh unbound lesson choice stays neutral when the learner selects it. */
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubLayoutApis } from "@/test/jsdom-stubs";
@@ -44,11 +40,9 @@ vi.mock("@/lib/tutor/client", async (importOriginal) => {
             { id: "b", text: "Out of habit" },
           ],
         },
-        // What an English account's server sends: the marker and the error in English.
         marker: "question asked",
       };
       yield { event: "step.ready", marker: "next step offered" };
-      yield { event: "error", code: "overloaded", message: "Célestin is very busy right now." };
       yield { event: "turn.end", reason: "end", usage: {} };
     }),
   };

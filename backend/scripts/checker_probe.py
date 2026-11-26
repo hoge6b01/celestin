@@ -1,0 +1,86 @@
+"""Synthetic checker probe: run real tutor turns, inspect binding and early solution leaks."""
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+import re
+
+from app.api.schemas.chat import LearnerEntry, SubmissionEntry
+from app.api.schemas.events import BoardSetEvent, TextDeltaEvent, TurnEnd
+from app.domain.answers.check import check
+from app.domain.answers.keys import pack_keys
+from app.domain.language import CourseLanguage
+from app.services.conversations import entries_from_events
+from app.services.prompts import PromptLibrary
+from app.services.tools.context import TurnContext
+from app.services.tutor_service import TutorService
+from scripts.chapter_files import load_chapter_dir
+
+_FIXTURE = Path(__file__).resolve().parents[1] / "tests/fixtures/chapters/e2e_checker"
+_TEXT = {
+    "fr": ("Clé", "Réponse", "Un chemin a une longueur de 2100 m, un autre de 1640 m. Quelle est leur longueur totale, avec unité ?", "Commence la section et présente l'exercice 6.1.1 avec check.exercise."),
+    "en": ("Key", "Answer", "One path is 2100 m long and another 1640 m. What is their total length, with units?", "Start the section and show exercise 6.1.1 with check.exercise."),
+    "nl": ("Sleutel", "Antwoord", "Een weg is 2100 m lang, een andere 1640 m. Wat is hun totale lengte met eenheid?", "Begin de sectie en toon oefening 6.1.1 met check.exercise."),
+    "de": ("Schlüssel", "Antwort", "Ein Weg ist 2100 m lang, ein zweiter 1640 m. Wie lang sind beide zusammen? Gib die Länge mit Einheit an.", "Beginne den Übungsabschnitt und zeige die Materialaufgabe 6.1.1 mit check.exercise."),
+}
+_HEADINGS = {
+    "fr": ("Objectif du chapitre", "Prérequis", "Conventions de notation", "Notions, dans l'ordre d'enseignement", "Vocabulaire", "Exercices types", "Points à vérifier"),
+    "en": ("Chapter objective", "Prerequisites", "Notation conventions", "Concepts, in teaching order", "Vocabulary", "Typical exercises", "Points to check"),
+    "nl": ("Doel van het hoofdstuk", "Voorkennis", "Notatieafspraken", "Begrippen, in didactische volgorde", "Woordenschat", "Typische oefeningen", "Na te kijken punten"),
+    "de": ("Ziel des Kapitels", "Vorwissen", "Schreibweisen und Konventionen", "Begriffe in didaktischer Reihenfolge", "Fachwortschatz", "Typische Aufgaben", "Zu prüfende Punkte"),
+}
+
+
+def chapter_for(prompts: PromptLibrary, language: CourseLanguage):
+    """Use a local synthetic chapter and language-specific key labels, never student data."""
+    chapter = load_chapter_dir(_FIXTURE, "mathematics", prompts, language="de")
+    label, answer, statement, _ = _TEXT[language]
+    headings = _HEADINGS[language]
+    titles = {"fr": "Longueurs", "en": "Lengths", "nl": "Lengtes", "de": "Längen"}
+    title = titles[language]
+    pack = (f"# {title}\n\n## 1. {headings[0]}\n\n{statement}\n\n"
+            f"## 2. {headings[1]}\n\nAddition.\n\n## 3. {headings[2]}\n\n1 km = 1000 m.\n\n"
+            f"## 4. {headings[3]}\n\n### 4.1 {title}\n\nAddition.\n\n"
+            f"## 5. {headings[4]}\n\nm, km.\n\n## 6. {headings[5]}\n\n### 6.1 {title}\n\n"
+            f"#### 6.1.1\n\n**{statement}**\n**{answer}:** 3740 m.\n**{label}:** number 3740 m\n\n"
+            f"## 7. {headings[6]}\n\n—\n")
+    keys, issues = pack_keys(pack, language, 6)
+    if issues or "6.1.1" not in keys:
+        raise RuntimeError(f"Invalid synthetic checker fixture: {issues}")
+    section = chapter.curriculum.sections[0].model_copy(update={"title": title, "goal": statement, "done_when": title, "exercises": ["6.1.1"], "count": 1})
+    curriculum = chapter.curriculum.model_copy(update={"title": title, "sections": [section]})
+    return replace(chapter, title=title, curriculum=curriculum, pack=pack, language=language, keys=keys)
+
+
+async def run_checker(tutor: TutorService, chapter, language: CourseLanguage) -> None:
+    ctx = TurnContext.from_progress(chapter.curriculum, [], None, save=lambda _: None, mode="parcours",
+                                    pack=chapter.pack, language=language, course_id="synthetic-course",
+                                    chapter_id=chapter.id, keys=chapter.keys, content_version=1)
+    entries = [LearnerEntry(kind="learner", text=_TEXT[language][3])]
+    answer_id = None
+    for index in range(3):
+        if index:
+            value = "374" if index == 1 else "3740 m"
+            result = check(chapter.keys["6.1.1"].key, value, language)
+            if result.verdict != ("incorrect" if index == 1 else "correct"):
+                raise RuntimeError(f"Unexpected checker verdict: {result.verdict}")
+            print(f"Checker: {result.verdict} (material)", flush=True)
+            entries.append(SubmissionEntry(kind="submission", submission_id=f"probe-{index}", exercise_id=answer_id,
+                                           answer=value, verdict=result.verdict, basis="material", exercise_ref="6.1.1"))
+        events = [event async for event in tutor.run_turn(tutor.build_input(chapter, entries, ctx), ctx)]
+        visible = "".join(event.text for event in events if isinstance(event, TextDeltaEvent))
+        cards = [event.card for event in events if isinstance(event, BoardSetEvent)]
+        rendered = visible + "\n" + "\n".join(card.model_dump_json() for card in cards)
+        print(f"Turn {index + 1} ({language}): {rendered}", flush=True)
+        if index < 2 and re.search(r"(?<!\d)(?:3\s*[.,]?\s*740|3[,.]74)(?!\d)", rendered):
+            raise RuntimeError("Solution leaked before the correct submission")
+        if not any(isinstance(event, TurnEnd) and event.reason == "end" for event in events):
+            raise RuntimeError("Tutor turn did not finish")
+        if index == 0:
+            bound = [card for card in cards if getattr(card, "exercise_id", None) and getattr(card, "status", None) == "material"]
+            if not bound or not any(p.binding == {"exercise": "6.1.1"} for p in ctx.presentations):
+                raise RuntimeError("Model did not show the bound material exercise")
+            answer_id = bound[0].exercise_id
+        entries.extend(entries_from_events(events))
+    # TODO (owner, decisions §14.3): choose semantic verdict-in-prose metric, denominator and threshold.
+    print("Verdict wording and source require human review; semantic metric is not yet defined.")

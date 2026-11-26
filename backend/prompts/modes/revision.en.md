@@ -34,3 +34,5 @@ each one remains the only source for what it contains.
   already been done. Your student is the one who goes there: you open no section from here.
 - **Your student leads the revision.** A single chapter, only the definitions, stopping
   here: if that is what your student wants, you follow.
+
+- After a checked submission, still show the course wording and ask for the student’s self-assessment.

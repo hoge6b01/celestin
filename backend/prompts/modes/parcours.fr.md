@@ -57,3 +57,5 @@ Chaque sorte de section se mène différemment :
   pas la notion sauf si ton élève le demande.
 - **Synthèse.** Comme une section d'exercices, mais tu mélanges tout ce qui précède
   et tu n'annonces pas à quelle notion se rattache l'exercice.
+
+- À l’écrit, pour un exercice du cours muni d’une clé, propose aussi la carte liée par `check.exercise`.

@@ -191,11 +191,11 @@ card shows the pick without colour.
 **Verify:** prompt diffs read; `scripts/probe.py --checker` exists and runs against the fake
 provider in its unit test (real-model runs are separate and cost money).
 
-- [ ] 7.1 `tutor.<lang>.md` (4): the « no mechanical correction » paragraph becomes the checker rule
+- [x] 7.1 `tutor.<lang>.md` (4): the « no mechanical correction » paragraph becomes the checker rule
   (design 3.12); `modes/parcours.<lang>.md` and `modes/revision.<lang>.md` one line each. Regenerate
   `system_text_sha*` pins deliberately. Tests: `test_prompt_files_languages`, prompt service tests.
 - [ ] 7.2 `scripts/probe.py --checker` per language: binds a keyed exercise, submits, checks that the
-  tutor uses the entry's verdict and never leaks the key; the verdict-in-prose metric left as a
+  tutor uses the entry's verdict and never leaks the key; verdict wording and source require manual review, and the verdict-in-prose metric is left as a
   marked TODO for the owner's decision (`decisions.md` §14.3). Test: probe unit test with fakes.
 
 ## Phase 8 — Documentation and release check
@@ -341,3 +341,5 @@ Recorded here during implementation and reported to the owner at the end.
   moved from `figures.py` without changing either tool's behaviour.
 
 - Known pre-existing issues: the opening starts twice on remount (b9fe14c); two concurrent first turns can produce `progress_save_failed` (UNIQUE progress, missing upsert protection in `progress.save`).
+
+- Phase 7: checker probes bind a synthetic material exercise and replay wrong and correct submissions in all four languages. The verdict-in-prose metric (semantic judgment, denominator and threshold) remains an owner decision; inspect the printed transcript and source manually. The paid acceptance run `evals/check_exercise.py --run` is reserved for the owner and has not been run.

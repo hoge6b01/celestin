@@ -56,3 +56,5 @@ Jede Art von Abschnitt läuft anders ab:
   Begriff nicht noch einmal, außer auf ausdrücklichen Wunsch.
 - **Zusammenfassung.** Wie ein Übungsabschnitt, aber du mischst alles, was vorher kam, und du
   sagst nicht, zu welchem Begriff die Aufgabe gehört.
+
+- Biete im Textmodus bei einer Kursaufgabe mit Schlüssel auch die mit `check.exercise` gebundene Karte an.

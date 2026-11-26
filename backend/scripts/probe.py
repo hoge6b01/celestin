@@ -18,6 +18,7 @@ back for correction.
                                                  # probe-transcript-figures.md
     uv run python -m scripts.probe --plots       # the plot set, on chapter 1 and the MRU
                                                  # fixture chapter: probe-transcript-plots.md
+    uv run python -m scripts.probe --checker --language de  # synthetic checker probe; --dry-run is free
     uv run python -m scripts.probe --revision    # the révision set (spec 020), on the fixture
                                                  # révision of the course language (sequences
                                                  # then statistics): probe-transcript-revision.md
@@ -3580,6 +3581,18 @@ async def main(argv: list[str] | None = None) -> None:
     argv = list(sys.argv if argv is None else argv)
     language, chosen, dry_run = parse_options(argv)
     settings = get_settings()
+    if "--checker" in argv:
+        from scripts.checker_probe import chapter_for, run_checker
+
+        prompts = PromptLibrary(settings.prompts_dir)
+        chapter = chapter_for(prompts, language)
+        if dry_run:
+            print(f"Checker probe: synthetic exercise 6.1.1 ({language}); no model call.")
+            return
+        config = ai_clients.resolve(settings)
+        tutor = TutorService(llm=build_clients(settings, config).tutor, prompts=prompts, settings=settings)
+        await run_checker(tutor, chapter, language)
+        return
     if "--revision" in argv:
         await revision_main(settings, PromptLibrary(settings.prompts_dir), language, dry_run)
         return

@@ -54,3 +54,5 @@ Each kind of section is run differently:
   re-explain the notion unless your student asks.
 - **Summary.** Like a practice section, but you mix everything that came before and
   you do not say which notion the exercise belongs to.
+
+- In text mode, for a keyed course exercise, also offer its card bound with `check.exercise`.

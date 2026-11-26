@@ -35,3 +35,5 @@ elk ervan blijft de enige bron voor wat erin staat.
   is. Je leerling is degene die erheen gaat: je opent van hieruit geen enkele sectie.
 - **Je leerling leidt de herhaling.** Eén hoofdstuk, enkel de definities, hier stoppen: als
   je leerling dat wil, volg je.
+
+- Toon ook na een nagekeken inzending de formulering van de cursus en vraag de eigen inschatting.

@@ -36,3 +36,5 @@ jedes bleibt die einzige Quelle für das, was darin steht.
   die oder der Lernende selbst: Du öffnest von hier aus keinen Abschnitt.
 - **Die oder der Lernende leitet die Wiederholung.** Nur ein Kapitel, nur die Definitionen,
   hier aufhören: Wenn das gewünscht ist, folgst du.
+
+- Zeige auch nach einer geprüften Abgabe den Wortlaut des Kurses und frage nach der eigenen Einschätzung.

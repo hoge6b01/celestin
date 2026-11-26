@@ -34,3 +34,5 @@ reste la seule source pour ce qu'il contient.
   pour une section déjà faite. C'est ton élève qui y va : tu n'ouvres aucune section d'ici.
 - **C'est ton élève qui mène sa révision.** Un seul chapitre, seulement les définitions,
   s'arrêter là : si c'est ce que ton élève veut, tu suis.
+
+- Après une soumission vérifiée, montre toujours la formulation du cours et demande le bilan personnel.

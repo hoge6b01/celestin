@@ -49,6 +49,7 @@ async def run(key: str) -> int:
         else:
             value = "374" if index == 1 else "3740 m"
             result = check(keys["6.1.1"].key, value, "de")
+            print(f"Checker: {result.verdict} (material); review the tutor wording and source.", flush=True)
             entries.append(SubmissionEntry(kind="submission", submission_id=f"probe-{index}", exercise_id=answer_id,
                                            answer=value, verdict=result.verdict, basis="material", exercise_ref="6.1.1"))
         events = [event async for event in tutor.run_turn(tutor.build_input(chapter, entries, ctx), ctx)]
@@ -58,7 +59,7 @@ async def run(key: str) -> int:
         print(f"Turn {index + 1}: {rendered}", flush=True)
         if index < 2 and re.search(r"(?<!\d)(?:3\s*[.,]?\s*740|3[,.]74)(?!\d)", rendered):
             raise RuntimeError("Solution leaked before the correct submission")
-        if not any(isinstance(event, TurnEnd) for event in events):
+        if not any(isinstance(event, TurnEnd) and event.reason == "end" for event in events):
             raise RuntimeError("Tutor turn did not finish")
         if index == 0:
             bound = [card for card in boards if getattr(card, "exercise_id", None) and getattr(card, "status", None) == "material"]

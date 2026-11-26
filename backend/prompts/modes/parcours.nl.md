@@ -52,3 +52,5 @@ Elke soort sectie verloopt anders:
   opnieuw uit tenzij je leerling erom vraagt.
 - **Samenvatting.** Zoals een sectie met oefeningen, maar je mengt alles wat voorafging en je
   zegt niet bij welk begrip de oefening hoort.
+
+- Bied in tekstmodus bij een cursusoefening met sleutel ook de kaart aan die met `check.exercise` is verbonden.
