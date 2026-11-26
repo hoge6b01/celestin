@@ -98,7 +98,7 @@ function mountLesson(locale: "fr" | "en") {
   );
 }
 
-/** The `lang` of every region inside the page: the interface's own is on `<html>`. */
+/** Course text uses the course language; a nested interface notice uses the interface locale. */
 const regionLanguages = () =>
   new Set([...document.body.querySelectorAll("[lang]")].map((el) => el.getAttribute("lang")));
 
@@ -107,10 +107,10 @@ describe("an English course", () => {
     withLocale("fr", async () => {
       mountLesson("fr");
       await screen.findByText(/Hello, let's pick the sequences back up\./);
-      expect(regionLanguages()).toEqual(new Set(["en"]));
+      expect(regionLanguages()).toEqual(new Set(["en", "fr"]));
       const badge = screen.getByTestId("course-language");
       expect([badge.textContent, badge.getAttribute("lang")]).toEqual(["English", "en"]);
-      // The interface around it is French and unmarked.
+      // The surrounding interface is French; the nested notice overrides the course language.
       expect(screen.getByRole("button", { name: "Voir le parcours du chapitre" })).toBeTruthy();
     }));
 

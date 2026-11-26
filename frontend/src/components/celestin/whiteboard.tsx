@@ -323,6 +323,9 @@ function CheckQuestionBoard({
           })}
         </div>
         {card.status === "needs_review" && <p lang={getLocale()}>{m.answer_review()}</p>}
+        {!card.exercise_id && !reread && card.status !== "needs_review" && (
+          <p lang={getLocale()}>{m.answer_unavailable()}</p>
+        )}
         {!busy && card.exercise_id && card.eligible === false && !reread && (
           <p lang={getLocale()}>
             {card.reason === "revision_closed"

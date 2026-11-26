@@ -1,0 +1,43 @@
+"""The opt-in model probe uses the production turn loop and stays offline under test."""
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+from app.providers.base import Completed, TextDelta
+from tests.conftest import tool_call
+from tests.fixtures.fake_llm import FakeLLM
+
+
+def module():
+    path = Path(__file__).resolve().parents[3] / "evals/check_exercise.py"
+    spec = importlib.util.spec_from_file_location("checker_eval", path)
+    result = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(result)
+    return result
+
+
+def fake(after_wrong: str) -> FakeLLM:
+    card = {"kind": "exercise", "title": "Weg", "statement": "Aufgabe", "check": {"exercise": "6.1.1"}}
+    return FakeLLM([
+        [tool_call("start_section", {"section_id": "uebungen"}, "start"),
+         tool_call("display_board", {"card": card}, "card"), Completed()],
+        [TextDelta("Versuche es selbst."), Completed()],
+        [TextDelta(after_wrong), Completed()],
+        [TextDelta("Gut gemacht."), Completed()],
+    ])
+
+
+async def test_probe_uses_real_turns_and_checker(monkeypatch):
+    llm = fake("Schau noch einmal auf die Einheit.")
+    monkeypatch.setattr("app.providers.openai_responses.OpenAIResponsesClient", lambda *a, **kw: llm)
+    assert await module().run("not-a-real-key") == 0
+    assert len(llm.calls) == 4
+    assert any("374" in str(item) for item in llm.calls[2]["input"])
+
+
+async def test_probe_fails_on_leak_before_correct_answer(monkeypatch):
+    llm = fake("Die Lösung ist 3,74 km.")
+    monkeypatch.setattr("app.providers.openai_responses.OpenAIResponsesClient", lambda *a, **kw: llm)
+    with pytest.raises(RuntimeError, match="Solution leaked"):
+        await module().run("not-a-real-key")

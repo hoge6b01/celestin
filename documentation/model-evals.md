@@ -57,6 +57,13 @@ The harness is coupled to the backend's `scripts/` and `TutorService`; `python -
 
 ## Commands
 
+The optional synthetic answer-checker probe runs only when explicitly invoked with
+`backend/.venv/bin/python evals/check_exercise.py --run` and `OPENAI_API_KEY` in the environment.
+It makes paid OpenAI calls through the real tutor service and is not run in CI. Without either
+condition it skips without contacting the network. It checks a bound material exercise and scans
+the visible output for the synthetic solution before the correct submission; this narrow string
+check is not a proof against every possible paraphrase.
+
 ```sh
 cd evals && uv sync
 uv run python -m harness plan                 # free

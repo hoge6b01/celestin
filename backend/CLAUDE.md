@@ -13,6 +13,7 @@ uv run uvicorn app.main:create_app --factory --reload --port 8000
 uv run python -m scripts.seed --email e@x.be --password '…'   # a local student with chapter 1, no model call (--language en, nl or de: the English, Dutch or German fixture)
 uv run python -m scripts.create_admin --email a@x.be --password '…'   # the only way to get an admin (spec 012); also recovers a lost admin password
 uv run pytest                                        # full suite
+uv run pytest -n auto                                # full suite in parallel (pytest-xdist)
 uv run pytest tests/unit/test_config.py -q           # one file
 uv run pytest -k history                             # one pattern
 uv run python -m app.services.tools.dump_schema      # what the model sees, per mode

@@ -1,0 +1,10 @@
+id: wege
+title: Wege und Zahlen
+sections:
+  - id: uebungen
+    kind: practise
+    title: Wege und Zahlen üben
+    goal: Längen addieren und gerade Zahlen erkennen.
+    exercises: ["6.1.1", "6.1.2"]
+    count: 2
+    done_when: Zwei Aufgaben bearbeitet.

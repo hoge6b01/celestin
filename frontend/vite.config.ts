@@ -25,16 +25,20 @@ export default defineConfig(({ command }) => ({
       ? [nitro({ preset: process.env["NITRO_PRESET"] ?? "aws_amplify" })]
       : []),
     viteReact(),
-    paraglideVitePlugin({
-      project: "./project.inlang",
-      outdir: "./src/paraglide",
-      // .d.ts next to the generated JS: tsc (no allowJs) needs them.
-      emitTsDeclarations: true,
-      // No locale in the URL and no cookie. "custom-account" and "custom-header" are
-      // defined in src/lib/i18n.ts: the signed-in user's language on the client, the
-      // request's Accept-Language on the server, then French.
-      strategy: ["custom-account", "custom-header", "baseLocale"],
-    }),
+    ...(process.env["CELESTIN_I18N_GENERATE"] === "0"
+      ? []
+      : [
+          paraglideVitePlugin({
+            project: "./project.inlang",
+            outdir: "./src/paraglide",
+            // .d.ts next to the generated JS: tsc (no allowJs) needs them.
+            emitTsDeclarations: true,
+            // No locale in the URL and no cookie. "custom-account" and "custom-header" are
+            // defined in src/lib/i18n.ts: the signed-in user's language on the client, the
+            // request's Accept-Language on the server, then French.
+            strategy: ["custom-account", "custom-header", "baseLocale"],
+          }),
+        ]),
   ],
   css: { transformer: "lightningcss" },
   resolve: {

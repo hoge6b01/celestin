@@ -175,6 +175,16 @@ card shows the pick without colour.
   answer in the key's unit, and display variant expressions in course notation. Tests: all four
   languages, choice statements and unit comparisons.
 
+## Phase 6b — Testwerkzeuge
+
+**Goal:** Reproduzierbare Browserprüfungen und ein lokaler Modelllauf für den Answer Checker, ausschließlich mit erfundenem Material.
+
+- [x] 6b.1 OpenAI-kompatibler Stub mit Streaming, Werkzeugaufrufen und Abschlussantwort nach Werkzeugresultaten; ein Parcours beginnt mit `start_section`.
+- [x] 6b.2 Isolierte E2E-Umgebung mit temporärer migrierter SQLite-Datenbank, deutschem synthetischem Kapitel und alter Auswahlkarte in einer Diskussion.
+- [x] 6b.3 Playwright spielt die verlangten Prüf-, Reload-, Stopp-, Heft-, Wiederholungs- und Altkartenszenarien über die Oberfläche durch; CI-Job ergänzen.
+- [x] 6b.4 pytest-xdist nur übernehmen, wenn `-n auto` grün und messbar schneller als die serielle Suite ist; andernfalls die Abweichung festhalten.
+- [x] 6b.5 Lokaler Modelllauf über `TutorService`, reale Prompts und Werkzeuge: gebundene Materialaufgabe und keine Lösungsweitergabe vor richtiger Abgabe.
+
 ## Phase 7 — Tutor prompts and probes
 
 **Goal:** Célestin binds keyed exercises and speaks verdicts only from submission entries.
@@ -206,6 +216,23 @@ and a variant in the card, and sees verdicts with their source.
 ## Deviations
 
 Recorded here during implementation and reported to the owner at the end.
+
+- Phase 6b verification: the synthetic browser environment reuses one temporary student and resets
+  chapter progress between cases. Two consecutive full Playwright runs passed (6 tests each, about
+  1.1 minutes per run). A Vite development opening sometimes starts twice; the tests explicitly
+  start the section and wait for its stored state, and the revision test reloads after its initial
+  stored opening. This existing race is not fixed by the test harness.
+- Phase 6b counterchecks: replacing `_plain_emphasis` with an identity made the numeric browser
+  test fail on visible `**`; disabling `refuseUnstoredCards` made the stop test fail on the
+  immediately missing unavailable notice. Both mutations were reverted.
+- Phase 6b: unbound legacy choice cards now display the existing translated unavailable notice;
+  language-route assertions were updated to include its explicit UI locale.
+- Phase 6b xdist comparison on the same suite: serial 6308 passed, 12 skipped in 343.35 s wall;
+  `-n auto` 6308 passed, 12 skipped in 145.61 s wall. The final parallel suite, including two
+  additional probe tests and running alongside frontend tests, passed 6310 tests with 12 skipped
+  in 212.70 s wall.
+- Phase 6b real-model probe was not run against a paid provider. Its opt-in and leak detection
+  were tested with a fake model; its literal numeric leak scan cannot detect every paraphrase.
 
 - Phase 6 follow-up, owner-approved: remove paired Markdown strong emphasis from cut exercise
   statements, use course notation in computed task statements, and compare an answer without a

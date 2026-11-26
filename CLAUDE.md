@@ -66,6 +66,12 @@ Full setup, checks and troubleshooting: `documentation/running-locally.md`. The 
 
 What CI runs, and so what must pass before pushing (single-test and probe commands are in each side's `CLAUDE.md`):
 
+The answer-checker browser suite is `cd frontend && npm run e2e` (install Chromium first with
+`npx playwright install chromium`). It creates a disposable SQLite database, migrates it, and
+starts the local stub, backend and frontend; no student data or model key is used. Paraglide is
+compiled before the frontend server starts, and the server's generator is disabled for the run.
+`cd backend && uv run pytest -n auto` runs the backend suite in parallel.
+
 ```sh
 cd backend  && uv sync --frozen && uv run pytest -q
 cd frontend && npm ci && npm run typecheck && npm run lint && npm test   # npm test also checks every messages/*.json has the same keys
