@@ -42,6 +42,7 @@ def upgrade() -> None:
         sa.Column("verdict", sa.String(20), nullable=False),
         sa.Column("basis", sa.String(8), nullable=False),
         sa.Column("reason", sa.String(64)),
+        sa.Column("expected", sa.String(200)),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint("user_id", "request_id", name="uq_answer_submissions_user_request"),
         sa.CheckConstraint("source in ('card','choice')", name="ck_answer_submissions_source"),
@@ -50,9 +51,17 @@ def upgrade() -> None:
         sa.CheckConstraint("basis in ('material','computed','both')", name="ck_answer_submissions_basis"),
     )
     op.create_index("ix_answer_submissions_presentation", "answer_submissions", ["presentation_id"])
+    op.create_table(
+        "conversation_turn_leases",
+        sa.Column("conversation_id", sa.String(32), sa.ForeignKey("conversations.id", ondelete="CASCADE"), primary_key=True),
+        sa.Column("token", sa.String(32), nullable=False),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("max_expires_at", sa.DateTime(timezone=True), nullable=False),
+    )
 
 
 def downgrade() -> None:
+    op.drop_table("conversation_turn_leases")
     op.drop_index("ix_answer_submissions_presentation", table_name="answer_submissions")
     op.drop_table("answer_submissions")
     op.drop_index("ix_exercise_presentations_conversation", table_name="exercise_presentations")

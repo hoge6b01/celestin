@@ -194,11 +194,12 @@ unit test. The owner reviews all four paid real-model runs against the criteria 
 - [x] 7.1 `tutor.<lang>.md` (4): the « no mechanical correction » paragraph becomes the checker rule
   (design 3.12); `modes/parcours.<lang>.md` and `modes/revision.<lang>.md` one line each. Regenerate
   `system_text_sha*` pins deliberately. Tests: `test_prompt_files_languages`, prompt service tests.
-- [ ] 7.2 `scripts/probe.py --checker` per language: bind a keyed exercise, submit, and check
+- [x] 7.2 `scripts/probe.py --checker` per language: bind a keyed exercise, submit, and check
   for early solution leaks and repeated cards; fake-provider tests cover the flow. The owner reviews
   every post-submission turn by hand for the verdict direction, its source, no independent verdict,
   and no repeated card. All four languages must pass (`decisions.md` §14.3); no automatic semantic
-  judge is required. The owner will repeat the paid model runs after this change.
+  judge is required. Accepted 27 November 2026: gpt-6.1-sol, fr/en/nl/de and
+  `evals/check_exercise.py`; all passed by the owner's manual review.
 
 ## Phase 8 — Documentation and release check
 
@@ -212,7 +213,7 @@ and a variant in the card, and sees verdicts with their source.
 - [ ] 8.2 Full suites, `docker build` and `docker/smoke.sh`; `git status` shows no unintended pin.
 - [ ] 8.3 `specs/index.md`: 023a implemented, 023b/023c planned later; record unrun real-model
   probes.
-- [ ] 8.4 Before the pull request, combine the unpublished migrations 0015–0017 into
+- [x] 8.4 Before the pull request, combine the unpublished migrations 0015–0017 into
   `0015_answer_checker` and adjust the migration tests (owner instruction).
 
 ## Deviations
@@ -342,7 +343,7 @@ Recorded here during implementation and reported to the owner at the end.
   coordinates); substituting the figure patterns would change that guard. The shared readers
   moved from `figures.py` without changing either tool's behaviour.
 
-- Known pre-existing issues: the opening starts twice on remount (b9fe14c); two concurrent first turns can produce `progress_save_failed` (UNIQUE progress, missing upsert protection in `progress.save`).
+- Known pre-existing issues: the opening starts twice on remount (b9fe14c); two concurrent first turns can produce `progress_save_failed` (UNIQUE progress, missing upsert protection in `progress.save`). Tool descriptions are French for every course language (`TOOL_TEXT` in `registry.py` is empty); in the German model run this led to “Étape suivante”. This belongs to specs 011/021 and will be fixed after 023.
 
 - Phase 7: checker probes bind a synthetic material exercise and replay wrong and correct submissions in all four languages. The verdict-in-prose metric was subsequently decided by the owner in decisions §14.3; inspect every post-submission turn manually. The owner reported five real-model runs completing successfully, but all five repeated the card and the English and Dutch tutor responses sometimes omitted the source; acceptance remains pending a rerun.
 

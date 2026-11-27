@@ -22,41 +22,35 @@ def test_head_matches_the_models(tmp_path) -> None:
     check_schema(engine)
 
 
-def test_answer_checker_migration_up_and_down(tmp_path) -> None:
-    from sqlalchemy import inspect
+@pytest.mark.parametrize("start", [None, "0014"])
+def test_answer_checker_migration_up_and_down(tmp_path, start) -> None:
+    from sqlalchemy import inspect, text
 
     url = f"sqlite:///{tmp_path / 'answer.db'}"
-    command.upgrade(alembic_config(url), "0014")
-    command.upgrade(alembic_config(url), "0015")
-    assert {"exercise_presentations", "answer_submissions"} <= set(inspect(make_engine(url)).get_table_names())
-    command.downgrade(alembic_config(url), "0014")
-    assert not {"exercise_presentations", "answer_submissions"} & set(inspect(make_engine(url)).get_table_names())
-
-
-def test_submission_response_and_turn_lease_migration_up_and_down(tmp_path) -> None:
-    from sqlalchemy import inspect
-
-    url = f"sqlite:///{tmp_path / 'submission.db'}"
-    command.upgrade(alembic_config(url), "0015")
-    command.upgrade(alembic_config(url), "0016")
-    inspector = inspect(make_engine(url))
-    assert "conversation_turn_leases" in inspector.get_table_names()
+    if start:
+        command.upgrade(alembic_config(url), start)
+        with make_engine(url).begin() as conn:
+            conn.execute(text("insert into users (id, email, name, password_hash, role, locale, enabled, created_at) "
+                              "values ('u1', 'a@x.be', 'Ana', 'h', 'student', 'fr', 1, '2026-01-01 00:00:00')"))
+    command.upgrade(alembic_config(url), "head")
+    engine = make_engine(url)
+    inspector = inspect(engine)
+    tables = {"exercise_presentations", "answer_submissions", "conversation_turn_leases"}
+    assert tables <= set(inspector.get_table_names())
     assert "expected" in {column["name"] for column in inspector.get_columns("answer_submissions")}
-    command.downgrade(alembic_config(url), "0015")
-    inspector = inspect(make_engine(url))
-    assert "conversation_turn_leases" not in inspector.get_table_names()
-    assert "expected" not in {column["name"] for column in inspector.get_columns("answer_submissions")}
-
-
-def test_turn_lease_deadline_migration_up_and_down(tmp_path) -> None:
-    from sqlalchemy import inspect
-
-    url = f"sqlite:///{tmp_path / 'lease.db'}"
-    command.upgrade(alembic_config(url), "0016")
-    command.upgrade(alembic_config(url), "0017")
-    assert "max_expires_at" in {c["name"] for c in inspect(make_engine(url)).get_columns("conversation_turn_leases")}
-    command.downgrade(alembic_config(url), "0016")
-    assert "max_expires_at" not in {c["name"] for c in inspect(make_engine(url)).get_columns("conversation_turn_leases")}
+    lease_columns = {column["name"]: column for column in inspector.get_columns("conversation_turn_leases")}
+    assert lease_columns["max_expires_at"]["nullable"] is False
+    with engine.connect() as conn:
+        assert compare_metadata(MigrationContext.configure(conn), Base.metadata) == []
+        if start:
+            assert conn.execute(text("select name from users where id='u1'")).scalar_one() == "Ana"
+    command.downgrade(alembic_config(url), "0014")
+    assert not tables & set(inspect(engine).get_table_names())
+    if start:
+        with engine.connect() as conn:
+            assert conn.execute(text("select name from users where id='u1'")).scalar_one() == "Ana"
+    command.upgrade(alembic_config(url), "head")
+    assert tables <= set(inspect(engine).get_table_names())
 
 
 @pytest.mark.parametrize("deleted", ["users", "courses", "chapters"])
