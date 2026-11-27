@@ -210,8 +210,8 @@ and a variant in the card, and sees verdicts with their source.
 - [x] 8.1 `documentation/answer-checker.md` (new) + `documentation/index.md`; update
   `documentation/chapters.md`, `authoring.md`, `tutor-turn-pipeline.md`, `seances.md`,
   `revision.md`, `course-language.md` where they change; `CLAUDE.md` architecture paragraph.
-- [ ] 8.2 Full suites, `docker build` and `docker/smoke.sh`; `git status` shows no unintended pin.
-- [ ] 8.3 `specs/index.md`: 023a implemented, 023b/023c planned later; record unrun real-model
+- [x] 8.2 Full suites, `docker build` and `docker/smoke.sh`; `git status` shows no unintended pin.
+- [x] 8.3 `specs/index.md`: 023a implemented, 023b/023c planned later; record unrun real-model
   probes.
 - [x] 8.4 Before the pull request, combine the unpublished migrations 0015–0017 into
   `0015_answer_checker` and adjust the migration tests (owner instruction).
@@ -345,6 +345,10 @@ Recorded here during implementation and reported to the owner at the end.
 
 - Known pre-existing issues: the opening starts twice on remount (b9fe14c); two concurrent first turns can produce `progress_save_failed` (UNIQUE progress, missing upsert protection in `progress.save`). Tool descriptions are French for every course language (`TOOL_TEXT` in `registry.py` is empty); in the German model run this led to “Étape suivante”. This belongs to specs 011/021 and will be fixed after 023.
 
-- Phase 7: checker probes bind a synthetic material exercise and replay wrong and correct submissions in all four languages. The verdict-in-prose metric was subsequently decided by the owner in decisions §14.3; inspect every post-submission turn manually. The owner reported five real-model runs completing successfully, but all five repeated the card and the English and Dutch tutor responses sometimes omitted the source; acceptance remains pending a rerun.
+- Phase 7: checker probes bind a synthetic material exercise and replay wrong and correct submissions in all four languages. The verdict-in-prose metric was subsequently decided by the owner in decisions §14.3; inspect every post-submission turn manually. The owner reported five real-model runs completing successfully, but all five repeated the card and the English and Dutch tutor responses sometimes omitted the source; acceptance remained pending until the owner's accepted rerun recorded in 7.2.
 
-- Phase 7 follow-up: removing submission entries from the model input made all four language probe tests and the eval test fail; omitting only the correct submission also made all five fail. Both mutations were reverted. The model acceptance remains with the owner.
+- Phase 7 follow-up: removing submission entries from the model input made all four language probe tests and the eval test fail; omitting only the correct submission also made all five fail. Both mutations were reverted. The owner subsequently accepted the model runs as recorded in 7.2.
+
+- Phase 8 release checks: migration tests 25 passed, including fresh and 0014 upgrades and downgrade to 0014; full backend 6335 passed, 15 skipped; frontend typecheck, lint (30 existing warnings), and 1874 tests passed; Playwright 6/6; Docker image build and `docker/smoke.sh` passed. No unintended render pins changed. The owner's image walkthrough remains outstanding.
+- Phase 8 paid probes: the owner reported passing gpt-6.1-sol checker runs in fr/en/nl/de and `evals/check_exercise.py` on 27.11.2026; no further real-model probes (including `scripts/smoke.py` and drawing probes) or other provider/model runs were executed as part of phase 8.
+- The earlier phase 6b note that unbound legacy choice cards show an unavailable notice was superseded by follow-up 27367be: unbound selections remain neutral and show no checker notice.
