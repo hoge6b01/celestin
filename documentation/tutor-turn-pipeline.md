@@ -25,8 +25,9 @@ The server owns the conversation (spec 018, [seances.md](./seances.md)). There i
 `previous_response_id`, and `store=false` means nothing is retained upstream: a turn posts
 `{course_id, chapter_id, message}`, the controller reads the student's live séance (a
 `conversations` row with `mode = 'parcours'`), the model reads its entries then the message, and the
-turn is stored when it ends — or as far as it went when the learner left before the end — cut into
-one row per section séance. A reload restores the séance. The chapter progress, which since spec
+turn is stored when it ends successfully, cut into one row per section séance. A failed or stopped
+stream does not complete that store; a stopped parcours turn may be reported separately. A reload
+restores the séance. The chapter progress, which since spec
 004 the server owns as well, is kept beside it: the controller loads the student's
 `{done, active}` record for the chapter, binds the store to the turn context, and the section tools
 persist their transition before the event is emitted (see
@@ -53,7 +54,8 @@ Assembled by `app/services/prompt_service.py`, in this order, every round:
    (`render_system_text(voice=False)`) and only sent to a Realtime session (see
    [voice.md](./voice.md)). A sha256 fixture pins the text rendering for chapter 1. In an English
    course every file above is its `*.en.md` twin and the path overview, the state message and the
-   tool declarations are the English ones (`chapter.language`, `ctx.language`); the English
+   tool outcomes use the course language (`chapter.language`, `ctx.language`); declaration text
+   currently falls back to French because `TOOL_TEXT` is empty. The English
    rendering has its own pins (`system_text_sha_en*.txt`). See [course-language.md](./course-language.md).
    In a révision (spec 020) the pack marker carries every chosen chapter's pack in course order,
    each under a one-line header (« # Chapitre 2 — … »), and the curriculum marker one read-only
@@ -141,15 +143,13 @@ reprise note, live and on replay alike (spec 018 D5, [seances.md](./seances.md#t
 
 ## The SSE contract
 
-`POST /api/chat` takes `{course_id, chapter_id, message}` (`message: null` opens the lesson, only while
-the séance is empty) and returns `text/event-stream`;
+`POST /api/chat` takes `{course_id, chapter_id, message}` (`message: null` opens an empty lesson or continues after a stored submission) and returns `text/event-stream`;
 `POST /api/discussion/turn` takes `{course_id, chapter_id, conversation_id, message}` and returns
 the same stream, framed by the same helper (`app/api/sse.py: stream_turn`). A discussion simply
 never emits the four path events (`section.start`, `section.done`, `section.skipped`, `step.ready`).
 `POST /api/revision/turn` takes `{course_id, revision_id, message}` (spec 020) and returns the same
 stream, which never carries the path events either and adds `revision.result`.
-Eleven events, and this
-set is a two-sided contract:
+The event set is a two-sided contract:
 changing it means changing `frontend/src/lib/tutor/types.ts`, the golden transcript tests in
 `backend/tests/integration/test_chat_endpoint.py`, and the design document together.
 
@@ -158,6 +158,7 @@ changing it means changing `frontend/src/lib/tutor/types.ts`, the golden transcr
 | `turn.start` | `turn_id` | turn is in flight |
 | `text.delta` | `block_id`, `text` | append to the entry for that block, creating it on first delta |
 | `board.set` | `card`, `marker` | render the card, add it to the strip, insert the marker |
+| `turn.stored` | `exercise_ids`, `message_id` | the successfully stored turn enables its eligible bound cards |
 | `board.clear` | `marker` | empty the board, keep the strip |
 | `section.start` | `section_id`, `review`, `marker` | set the active section unless it is a review (and remove it from skipped, spec 019), insert the marker |
 | `section.done` | `section_id`, `next_section_id`, `marker` | move the section to done, clear active, insert the marker |
@@ -165,7 +166,7 @@ changing it means changing `frontend/src/lib/tutor/types.ts`, the golden transcr
 | `step.ready` | `marker` | light the « Étape suivante » button on the board until the next card or turn |
 | `revision.result` | `chapter_id`, `section_id`, `outcome`, `marker` | spec 020, révision only: the student's self-assessment of a section was noted (`solid`, `shaky` or `todo`); insert the marker (« noté : fragile · 2. … »), so everything recorded about the student is seen |
 | `turn.end` | `reason`, `usage` | `end`, `max_rounds` or `cancelled` |
-| `error` | `code`, `message` | French message, transcript preserved |
+| `error` | `code`, `message` | localized message, transcript preserved |
 
 `block_id` is what keeps ordering honest: each contiguous run of text between tool calls is its own
 block, so "text, board, more text" lands as three ordered entries rather than one merged blob.
@@ -910,10 +911,11 @@ Known limits:
 Recorded in `specs/001-tutor-chat-agent/requirements.md` §4.6, so the gaps are not mistaken for
 oversights:
 
-- **No grading.** The exercise card accepts input and does nothing with it. The tutor has no tool
-  that issues a verdict, which is the only safe position until a mechanical checker exists.
+- **No model-issued grading.** Spec 023a checks bound card submissions mechanically via
+  `POST /api/answers`; the board shows the verdict and its source. The model has no tool that
+  submits or decides an answer. See [answer-checker.md](./answer-checker.md).
 - **No enforcement of answer withholding.** It is prompt text, verified by the probe script in
-  `scripts/probe.py`, not by code. A leak filter needs the checker first. The one exception is a
+  `scripts/probe.py`, not by a general leak filter. One partial safeguard is a
   drawing, where the tool can see the answer in a form a rule can hold. An exercise's drawing may
   not write its values (`exercise_values`). A flowchart's hidden box may not show elsewhere on the
   card (`hidden_leak`). A plot's texts on an exercise may not state a relation, coordinates or an

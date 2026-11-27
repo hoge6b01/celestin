@@ -27,15 +27,12 @@ stored-conversation machinery as a discussion ([discussion.md](./discussion.md))
   fixed when it starts. The prompt carries every chosen pack, so a selection is bounded by
   `REVISION_MAX_PACK_CHARS` (120 000 characters of packs by default, about 37 000 tokens of French);
   over it the start is refused `422 revision_too_large` and the student picks fewer chapters.
-- **D3 — the record is the student's own judgement, never a verdict from the model.** No mechanical
-  checker exists yet for exercises, and the tutor prompt already says Célestin cannot check a
-  calculation with certainty. So once a question is settled Célestin shows the course's own wording
-  or method on the board, the student compares and says « acquis », « fragile » or « à revoir », and
-  Célestin records exactly that with `record_result`. He may say in one sentence that he sees it
-  otherwise; he never overrules, and he notes nothing that was not said. That is prompt text
-  (`modes/revision.<lang>.md`) and a probe (below); what the tool accepts — a section of a chosen
-  chapter and one of three words — is code. When a checker exists (brief §12.1) it feeds the same
-  record.
+- **D3 — self-assessment and checked answers.** `record_result` stores only the student's own
+  assessment (`solid`, `shaky`, `todo`); Célestin does not decide it. Spec 023a additionally checks
+  eligible bound cards mechanically and shows a verdict with its source. A checked submission does
+  not automatically become a `revision_results` self-assessment. The tutor still shows the course
+  wording when the question is settled and asks for the student's assessment. The checked-exercise
+  bilan and per-exercise results are planned for 023b. See [answer-checker.md](./answer-checker.md).
 - **D4 — nothing here moves the path.** The two locks of a discussion: no section tool is declared
   (and `registry.execute` refuses one), and the turn context has no progress store (`save=None`). A
   révision *reads* each chapter's progress (done, skipped, never done) and the results to decide what
@@ -313,7 +310,7 @@ The latest result per section is `latestResults`: the server's `results` with th
 
 Known gap, shared with the section markers of the parcours: a transcript marker is interface-language text without a `lang` attribute, and « noté : fragile · 2. Titre » embeds the section's title, which is in the course's language.
 
-Checked in a browser against the real model on 15 November 2026 (the seeded one-chapter course, a scratch database, two sections skipped beforehand): « Réviser » on the course page, the chooser, the opening (Célestin says what was skipped and never done and offers three ways to go, no card); « teste d'abord les sections passées » (an exercise on the board, a variant of the course's); a wrong answer (no result given away, a question back); the right answer (no verdict: the course's wording on the board, then « acquis, fragile ou à revoir ? »); the « Fragile » quick reply (`record_result`, the marker « noté : fragile · 1. Suites numériques », a new variant straight away); the « Bilan » (the result with its date, the other sections « pas encore testée », « passée » where skipped); a reload (transcript, board and markers back, no second opening). Not checked: several chapters at once, the English and Dutch prompts, the cached prefix (`scripts/smoke.py`).
+Before spec 023a, checked in a browser against the real model on 15 November 2026 (the seeded one-chapter course, a scratch database, two sections skipped beforehand): « Réviser » on the course page, the chooser, the opening (Célestin says what was skipped and never done and offers three ways to go, no card); « teste d'abord les sections passées » (an exercise on the board, a variant of the course's); a wrong answer (no result given away, a question back); the right answer (no verdict: the course's wording on the board, then « acquis, fragile ou à revoir ? »); the « Fragile » quick reply (`record_result`, the marker « noté : fragile · 1. Suites numériques », a new variant straight away); the « Bilan » (the result with its date, the other sections « pas encore testée », « passée » where skipped); a reload (transcript, board and markers back, no second opening). Not checked: several chapters at once, the English and Dutch prompts, the cached prefix (`scripts/smoke.py`).
 
 ## Manual checklist
 

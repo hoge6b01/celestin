@@ -139,6 +139,11 @@ line is not checked; the plot probe measures it.
   at least one;
 - fenced code is ignored; the document is at most `PACK_MAX_CHARS`.
 
+Exercise headings can carry explicit localized key lines. `pack_keys` validates them, keeps their
+status (`material`, `agrees`, or `needs_review`) and the chapter cache retains them per content
+version. The content view exposes status badges, not a checker verdict. See
+[answer-checker.md](./answer-checker.md) for key grammar, binding and limits.
+
 Each failure is a `ContentIssue(where, message)` in French (`§ 5`, `exercice 6.1.3`, `titre`),
 at most 20. The editors show them, the authoring agent sends them back to the model.
 
@@ -251,7 +256,7 @@ Transitions, enforced in the tools and not in the prompt:
 | Call | Refused when | Effect |
 | --- | --- | --- |
 | `start_section(id)` | unknown id | A done section opens as a **review** and changes nothing. Otherwise `active = id`, and `id` leaves `skipped`. The section that was active is simply no longer active (neither done nor skipped): its séance closes `left` and coming back to it gets the reprise note (spec 018). |
-| `complete_section(id, summary)` | not the active section | `done += id`, `active = None`. The summary is logged (`section_completed`); it is the only record of why a practice section closed until a checker exists. |
+| `complete_section(id, summary)` | not the active section | `done += id`, `active = None`. The summary is retained as a tool entry; checker submissions are stored separately with their verdict and source. |
 | `skip_section(id)` | unknown id; section already done | `skipped += id`; `active = None` if it was the active one. Idempotent on an already skipped section (nothing is written again). |
 
 `skip_section` is the sixth tool, declared last (after `propose_next_step`) so the declarations before it

@@ -17,12 +17,12 @@ model is never told which interface language the student chose.
 The two lists happen to hold the same codes today; they are two types so that a new interface
 language does not become a course language by accident.
 
-## French does not move
+## French compatibility and deliberate changes
 
-Every French course reads, byte for byte, what it read before the course language existed:
-`tests/fixtures/render/system_text_sha*.txt`, the render goldens, `board_declarations.json`, the
-voice session configuration, the golden SSE transcripts and the French rule tests are untouched.
-English, Dutch and German are added beside French, never in place of it. A function that gained a `language`
+The original course-language work preserved French behavior while adding languages beside it.
+Later features can deliberately change all languages: spec 023a changed the tutor, parcours and
+révision prompts for the checker, with reviewed `system_text_sha*.txt` pins and board declarations.
+A function that gained a `language`
 parameter defaults it to French, which is also how a forgotten argument would pass unnoticed:
 `tests/unit/test_language_is_passed.py` walks the call sites of the application and fails on
 one that does not name the language.
@@ -126,12 +126,11 @@ The `*_language` params of an issue hold codes and are named in the reader's lan
 ## The tool declarations
 
 `registry.declarations(mode, language)` and `realtime_declarations(mode, language)` are built once
-per pair. `TOOL_TEXT[language]` is an overlay of `{tool: {JSON pointer: text}}` applied on top of the
-declaration built from the code; it is empty for all languages, so the English and Dutch declarations equal
-the French ones until the English probes show French leaking from the descriptions into an English
-course's speech or cards. Then only the texts that leak are written there, with one more snapshot.
-The refusals the rules return stay French in the other two languages (they are an exchange between the tool
-and the model; the model answers in the course's language).
+per pair. `TOOL_TEXT[language]` is an overlay of `{tool: {JSON pointer: text}}`, currently empty
+for all four languages, so tool descriptions fall back to French. This is a known pre-existing
+specs 011/021 issue: in the German checker probe the model said “Étape suivante”. It is planned for
+after 023. Checker binding outcomes and submission entries use the course language; checker board
+messages use the interface catalog. See [answer-checker.md](./answer-checker.md).
 
 ## The board
 

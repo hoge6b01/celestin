@@ -198,7 +198,7 @@ unit test. The owner reviews all four paid real-model runs against the criteria 
   for early solution leaks and repeated cards; fake-provider tests cover the flow. The owner reviews
   every post-submission turn by hand for the verdict direction, its source, no independent verdict,
   and no repeated card. All four languages must pass (`decisions.md` §14.3); no automatic semantic
-  judge is required. Accepted 27 November 2026: gpt-6.1-sol, fr/en/nl/de and
+  judge is required. Accepted 27.11.2026: gpt-6.1-sol, fr/en/nl/de and
   `evals/check_exercise.py`; all passed by the owner's manual review.
 
 ## Phase 8 — Documentation and release check
@@ -207,7 +207,7 @@ unit test. The owner reviews all four paid real-model runs against the criteria 
 Docker image, prepares a chapter from textbook material with solutions, answers a keyed exercise
 and a variant in the card, and sees verdicts with their source.
 
-- [ ] 8.1 `documentation/answer-checker.md` (new) + `documentation/index.md`; update
+- [x] 8.1 `documentation/answer-checker.md` (new) + `documentation/index.md`; update
   `documentation/chapters.md`, `authoring.md`, `tutor-turn-pipeline.md`, `seances.md`,
   `revision.md`, `course-language.md` where they change; `CLAUDE.md` architecture paragraph.
 - [ ] 8.2 Full suites, `docker build` and `docker/smoke.sh`; `git status` shows no unintended pin.

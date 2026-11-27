@@ -119,6 +119,13 @@ inside `<chapitre>…</chapitre>`. The answer is strict `json_schema` output (`C
 field required); `draft_to_data` sets the chapter id and drops empty lists and a null count; then
 `validate_curriculum` (`app/domain/content.py`: the curriculum rules, then the references).
 
+**Answer keys (023a).** The pack prompts copy explicit material solutions into localized key
+lines only when they can be represented by the supported grammar; they do not invent missing
+solutions. `pack_keys` checks the lines. The agent repairs key issues within the existing repair
+budget; remaining invalid key lines are dropped and a point to verify is added. Independent
+computation can mark a disagreement `needs_review`. The pack editor rejects invalid keys rather
+than silently dropping them. See [answer-checker.md](./answer-checker.md).
+
 **Repairs.** On issues, the model's answer is replayed as an assistant message and the issues follow
 as a user message; at most `AUTHORING_MAX_REPAIRS` (2) per stage. Unparseable JSON counts as an
 attempt. Tokens, attempts and milliseconds accumulate in a `RunUsage` the caller owns, so a failed or

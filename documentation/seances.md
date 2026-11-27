@@ -222,6 +222,15 @@ modes:
 - Entries with `ok: false` are not returned (the browser never recorded them either). The séance
   carries no `entry_count`: the stored count includes them.
 
+## Checked answers in a séance
+
+A successful stored turn persists eligible bound exercise presentations and emits `turn.stored`.
+`POST /api/answers` records an answer and a submission transcript entry atomically; a later tutor
+turn reads its verdict and source. The live séance and notebook reads restore submissions onto their
+cards. The notebook is read-only. Reset, section/session rollover and content-version changes affect
+eligibility; a failed tutor response does not erase a stored submission. See
+[answer-checker.md](./answer-checker.md).
+
 ## The reprise note
 
 Coming back to a section left unfinished gets a note, not a reopened row (D5). When
