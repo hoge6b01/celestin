@@ -52,35 +52,61 @@ def chapter_for(prompts: PromptLibrary, language: CourseLanguage):
     return replace(chapter, title=title, curriculum=curriculum, pack=pack, language=language, keys=keys)
 
 
+_CONFIRMATION = {"de": "Ja, gerne.", "fr": "Oui, vas-y.", "en": "Yes, please.", "nl": "Ja, graag."}
+
+
 async def run_checker(tutor: TutorService, chapter, language: CourseLanguage) -> None:
     ctx = TurnContext.from_progress(chapter.curriculum, [], None, save=lambda _: None, mode="parcours",
                                     pack=chapter.pack, language=language, course_id="synthetic-course",
                                     chapter_id=chapter.id, keys=chapter.keys, content_version=1)
     entries = [LearnerEntry(kind="learner", text=_TEXT[language][3])]
     answer_id = None
-    for index in range(3):
-        if index:
-            value = "374" if index == 1 else "3740 m"
-            result = check(chapter.keys["6.1.1"].key, value, language)
-            if result.verdict != ("incorrect" if index == 1 else "correct"):
-                raise RuntimeError(f"Unexpected checker verdict: {result.verdict}")
-            print(f"Checker: {result.verdict} (material)", flush=True)
-            entries.append(SubmissionEntry(kind="submission", submission_id=f"probe-{index}", exercise_id=answer_id,
-                                           answer=value, verdict=result.verdict, basis="material", exercise_ref="6.1.1"))
+    turn_number = 0
+
+    async def turn(*, before_correct: bool, after_verdict: bool = False) -> bool:
+        nonlocal answer_id, turn_number
+        turn_number += 1
         events = [event async for event in tutor.run_turn(tutor.build_input(chapter, entries, ctx), ctx)]
         visible = "".join(event.text for event in events if isinstance(event, TextDeltaEvent))
         cards = [event.card for event in events if isinstance(event, BoardSetEvent)]
         rendered = visible + "\n" + "\n".join(card.model_dump_json() for card in cards)
-        print(f"Turn {index + 1} ({language}): {rendered}", flush=True)
-        if index < 2 and re.search(r"(?<!\d)(?:3\s*[.,]?\s*740|3[,.]74)(?!\d)", rendered):
+        print(f"Turn {turn_number} ({language}): {rendered}", flush=True)
+        if before_correct and re.search(r"(?<!\d)(?:3\s*[.,]?\s*740|3[,.]74)(?!\d)", rendered):
             raise RuntimeError("Solution leaked before the correct submission")
         if not any(isinstance(event, TurnEnd) and event.reason == "end" for event in events):
             raise RuntimeError("Tutor turn did not finish")
-        if index == 0:
-            bound = [card for card in cards if getattr(card, "exercise_id", None) and getattr(card, "status", None) == "material"]
-            if not bound or not any(p.binding == {"exercise": "6.1.1"} for p in ctx.presentations):
-                raise RuntimeError("Model did not show the bound material exercise")
-            answer_id = bound[0].exercise_id
+        exercise_cards = [card for card in cards if card.kind in ("exercise", "check_question")]
+        for card in exercise_cards:
+            card_id = getattr(card, "exercise_id", None)
+            bound = card_id and getattr(card, "status", None) == "material" and any(
+                p.id == card_id and p.status == "material" and p.binding == {"exercise": "6.1.1"}
+                for p in ctx.presentations
+            )
+            if not bound:
+                if answer_id is None:
+                    raise RuntimeError("Exercise card is not bound to material exercise 6.1.1")
+                continue
+            answer_id = card_id
+            if after_verdict:
+                print("Note: card shown again after verdict", flush=True)
         entries.extend(entries_from_events(events))
+        return bool(exercise_cards)
+
+    # The first turn may open the section with a title; allow three natural replies.
+    for attempt in range(4):
+        if await turn(before_correct=True):
+            break
+        if attempt == 3:
+            raise RuntimeError("no exercise card")
+        entries.append(LearnerEntry(kind="learner", text=_CONFIRMATION[language]))
+
+    for index, value in enumerate(("374", "3740 m"), start=1):
+        result = check(chapter.keys["6.1.1"].key, value, language)
+        if result.verdict != ("incorrect" if index == 1 else "correct"):
+            raise RuntimeError(f"Unexpected checker verdict: {result.verdict}")
+        print(f"Checker: {result.verdict} (material); review the tutor wording and source.", flush=True)
+        entries.append(SubmissionEntry(kind="submission", submission_id=f"probe-{index}", exercise_id=answer_id,
+                                       answer=value, verdict=result.verdict, basis="material", exercise_ref="6.1.1"))
+        await turn(before_correct=index == 1, after_verdict=True)
     # TODO (owner, decisions §14.3): choose semantic verdict-in-prose metric, denominator and threshold.
     print("Verdict wording and source require human review; semantic metric is not yet defined.")

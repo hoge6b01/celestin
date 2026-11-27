@@ -36,7 +36,9 @@ async def test_checker_probe_binds_and_feeds_real_submissions(language, wrong, c
     assert len(llm.calls) == 4
     assert {"role": "user", "content": wrong} in llm.calls[2]["input"]
     assert {"role": "user", "content": correct} in llm.calls[3]["input"]
-    learner = llm.calls[0]["input"][-1]["content"]
+    learner = next(item["content"] for item in llm.calls[0]["input"] if item.get("role") == "user")
+    assert learner == {"fr": "Je voudrais m'exercer sur un problème.", "en": "I would like to practise an exercise.",
+                       "nl": "Ik wil graag een oefening maken.", "de": "Ich möchte eine Aufgabe üben."}[language]
     assert "check.exercise" not in learner and "6.1.1" not in learner
 
 

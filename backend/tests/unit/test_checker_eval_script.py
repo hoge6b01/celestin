@@ -35,7 +35,8 @@ async def test_probe_uses_real_turns_and_checker(monkeypatch):
     assert len(llm.calls) == 4
     assert {"role": "user", "content": "Antwort zu 6.1.1: „374“ — Prüfer: falsch; Grundlage: Lösung im Material."} in llm.calls[2]["input"]
     assert {"role": "user", "content": "Antwort zu 6.1.1: „3740 m“ — Prüfer: richtig; Grundlage: Lösung im Material."} in llm.calls[3]["input"]
-    learner = llm.calls[0]["input"][-1]["content"]
+    learner = next(item["content"] for item in llm.calls[0]["input"] if item.get("role") == "user")
+    assert learner == "Ich möchte eine Aufgabe üben."
     assert "check.exercise" not in learner and "6.1.1" not in learner
 
 
