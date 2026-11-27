@@ -74,25 +74,24 @@ async def test_first_unbound_exercise_fails_even_if_a_bound_card_follows(kind, m
 
 
 @pytest.mark.parametrize("kind", ["checker", "eval"])
-async def test_resent_card_changes_submission_id(kind, monkeypatch, capsys):
-    seen = []
-    original = TutorService.build_input
+@pytest.mark.parametrize("after_correct", [False, True])
+async def test_resent_bound_card_after_verdict_fails(kind, after_correct, monkeypatch):
+    rounds = [tools_round(CARD, start=True), response("Los.")]
+    if after_correct:
+        rounds.append(response("Versuche es erneut."))
+    rounds.extend([tools_round(CARD), response("Weiter.")])
+    llm = FakeLLM(rounds)
+    with pytest.raises(RuntimeError, match="card shown again after verdict"):
+        await execute(kind, llm, monkeypatch)
 
-    def capture(self, chapter, entries, ctx):
-        submissions = [entry for entry in entries if isinstance(entry, SubmissionEntry)]
-        if submissions:
-            seen.append((submissions[-1].answer, submissions[-1].exercise_id, [p.id for p in ctx.presentations]))
-        return original(self, chapter, entries, ctx)
 
-    monkeypatch.setattr(TutorService, "build_input", capture)
-    llm = FakeLLM([tools_round(CARD, start=True), response("Los."), tools_round(CARD), response("Weiter."),
-                   response("Gut.")])
-    await execute(kind, llm, monkeypatch)
-    assert len(seen) == 2
-    assert seen[0][0] == "374" and seen[0][1] == seen[0][2][-1]
-    assert seen[1][0] == "3740 m" and seen[1][1] == seen[1][2][-1]
-    assert seen[0][1] != seen[1][1]
-    assert "Note: card shown again after verdict" in capsys.readouterr().out
+@pytest.mark.parametrize("kind", ["checker", "eval"])
+async def test_resent_unbound_card_after_verdict_fails(kind, monkeypatch):
+    same_card = {"kind": "exercise", "title": "Weg", "statement":
+                 "Ein Weg ist 2100 m lang, ein zweiter 1640 m. Wie lang sind beide zusammen? Gib die Länge mit Einheit an."}
+    llm = FakeLLM([tools_round(CARD, start=True), response("Los."), tools_round(same_card), response("Weiter.")])
+    with pytest.raises(RuntimeError, match="card shown again after verdict"):
+        await execute(kind, llm, monkeypatch)
 
 
 @pytest.mark.parametrize("kind", ["checker", "eval"])

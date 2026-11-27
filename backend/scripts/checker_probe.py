@@ -61,10 +61,11 @@ async def run_checker(tutor: TutorService, chapter, language: CourseLanguage) ->
                                     chapter_id=chapter.id, keys=chapter.keys, content_version=1)
     entries = [LearnerEntry(kind="learner", text=_TEXT[language][3])]
     answer_id = None
+    card_signature = None
     turn_number = 0
 
     async def turn(*, before_correct: bool, after_verdict: bool = False) -> bool:
-        nonlocal answer_id, turn_number
+        nonlocal answer_id, card_signature, turn_number
         turn_number += 1
         events = [event async for event in tutor.run_turn(tutor.build_input(chapter, entries, ctx), ctx)]
         visible = "".join(event.text for event in events if isinstance(event, TextDeltaEvent))
@@ -82,13 +83,15 @@ async def run_checker(tutor: TutorService, chapter, language: CourseLanguage) ->
                 p.id == card_id and p.status == "material" and p.binding == {"exercise": "6.1.1"}
                 for p in ctx.presentations
             )
+            signature = (card.kind, getattr(card, "statement", None) or getattr(card, "question", None))
+            if after_verdict and (bound or signature == card_signature):
+                raise RuntimeError("card shown again after verdict")
             if not bound:
                 if answer_id is None:
                     raise RuntimeError("Exercise card is not bound to material exercise 6.1.1")
                 continue
             answer_id = card_id
-            if after_verdict:
-                print("Note: card shown again after verdict", flush=True)
+            card_signature = signature
         entries.extend(entries_from_events(events))
         return bool(exercise_cards)
 
@@ -108,5 +111,5 @@ async def run_checker(tutor: TutorService, chapter, language: CourseLanguage) ->
         entries.append(SubmissionEntry(kind="submission", submission_id=f"probe-{index}", exercise_id=answer_id,
                                        answer=value, verdict=result.verdict, basis="material", exercise_ref="6.1.1"))
         await turn(before_correct=index == 1, after_verdict=True)
-    # TODO (owner, decisions §14.3): choose semantic verdict-in-prose metric, denominator and threshold.
-    print("Verdict wording and source require human review; semantic metric is not yet defined.")
+    print("human review: for every submission response, check verdict direction and source, "
+          "no independent verdict, and no repeated card; all four languages must pass.")

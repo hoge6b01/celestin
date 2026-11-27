@@ -188,15 +188,17 @@ card shows the pick without colour.
 ## Phase 7 — Tutor prompts and probes
 
 **Goal:** Célestin binds keyed exercises and speaks verdicts only from submission entries.
-**Verify:** prompt diffs read; `scripts/probe.py --checker` exists and runs against the fake
-provider in its unit test (real-model runs are separate and cost money).
+**Verify:** prompt diffs read; `scripts/probe.py --checker` runs against the fake provider in its
+unit test. The owner reviews all four paid real-model runs against the criteria in §14.3.
 
 - [x] 7.1 `tutor.<lang>.md` (4): the « no mechanical correction » paragraph becomes the checker rule
   (design 3.12); `modes/parcours.<lang>.md` and `modes/revision.<lang>.md` one line each. Regenerate
   `system_text_sha*` pins deliberately. Tests: `test_prompt_files_languages`, prompt service tests.
-- [ ] 7.2 `scripts/probe.py --checker` per language: binds a keyed exercise, submits, checks that the
-  tutor uses the entry's verdict and never leaks the key; verdict wording and source require manual review, and the verdict-in-prose metric is left as a
-  marked TODO for the owner's decision (`decisions.md` §14.3). Test: probe unit test with fakes.
+- [ ] 7.2 `scripts/probe.py --checker` per language: bind a keyed exercise, submit, and check
+  for early solution leaks and repeated cards; fake-provider tests cover the flow. The owner reviews
+  every post-submission turn by hand for the verdict direction, its source, no independent verdict,
+  and no repeated card. All four languages must pass (`decisions.md` §14.3); no automatic semantic
+  judge is required. The owner will repeat the paid model runs after this change.
 
 ## Phase 8 — Documentation and release check
 
@@ -342,6 +344,6 @@ Recorded here during implementation and reported to the owner at the end.
 
 - Known pre-existing issues: the opening starts twice on remount (b9fe14c); two concurrent first turns can produce `progress_save_failed` (UNIQUE progress, missing upsert protection in `progress.save`).
 
-- Phase 7: checker probes bind a synthetic material exercise and replay wrong and correct submissions in all four languages. The verdict-in-prose metric (semantic judgment, denominator and threshold) remains an owner decision; inspect the printed transcript and source manually. The paid acceptance run `evals/check_exercise.py --run` is reserved for the owner and has not been run.
+- Phase 7: checker probes bind a synthetic material exercise and replay wrong and correct submissions in all four languages. The verdict-in-prose metric was subsequently decided by the owner in decisions §14.3; inspect every post-submission turn manually. The owner reported five real-model runs completing successfully, but all five repeated the card and the English and Dutch tutor responses sometimes omitted the source; acceptance remains pending a rerun.
 
 - Phase 7 follow-up: removing submission entries from the model input made all four language probe tests and the eval test fail; omitting only the correct submission also made all five fail. Both mutations were reverted. The model acceptance remains with the owner.

@@ -203,8 +203,11 @@ recommendation:
    (any pack change discards it; a progress reset keeps it; the learner can return to the
    material's label); `exercise_results` mirror `revision_results` (content version stored, reads
    at the current version, cascades on account, course, chapter; `SET NULL` on conversation).
-3. **N8 (probe metric)** is decided when the checker probes are written: semantic judgment of
-   paraphrased verdicts, a denominator and a pass threshold per language.
+3. **N8 (probe metric), owner decision:** each tutor turn after a submission passes when it
+   conveys the correct direction of the checker verdict, names its source, gives no independent
+   verdict, and does not show the card again. Judge each turn by hand from the printed transcript;
+   there is no automatic semantic judge for direction or source. The acceptance threshold is that
+   every submission response passes in all four course languages.
 4. **Consolidation.** `requirements.md` and `design.md` are rewritten as the current state, with
    the stage of each part (023a, 023b, 023c); §§6–13 move here unchanged. No further review round:
    the next step is the plan for stage 023a only.
