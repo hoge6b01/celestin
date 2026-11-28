@@ -3,7 +3,7 @@
 Plan for **stage 023b only**: requirements R5 (révision record per exercise, review labels), design
 §3.16, D10, D19, and the révision binding deferred from 023a (`tasks.md`, Deviations, phase 4).
 023a is complete (`tasks.md`). 023c (chat candidates) gets its own plan later.
-Branch: `feature/023-answer-checker`. Status: **plan approved by the owner (28.11.2026), D20–D24 accepted; phase 0 spec edits complete; owner diff review pending**.
+Branch: `feature/023-answer-checker`. Status: **plan approved by the owner (28.11.2026), D20–D24 accepted; phase 0 approved by the owner; phase 1 complete**.
 
 Rules for every phase (as 023a):
 - Backend `cd backend && uv run pytest -q`, frontend `npm run typecheck && npm run lint && npm test`
@@ -44,21 +44,25 @@ Design §10 leaves these to the 023b plan. Phase 0 writes them into `design.md` 
 **Verify:** `uv run pytest tests/unit/test_bind.py tests/integration/test_answer_presentations.py -q`;
 a stub-provider révision over two chapters binds `check {chapter: 2, exercise: "6.1.2 b)"}`.
 
-- [ ] 1.1 `domain/board.py` `CheckSpec`: optional `chapter` (int ≥ 1) and `section` (str ≤ 40),
+- [x] 1.1 `domain/board.py` `CheckSpec`: optional `chapter` (int ≥ 1) and `section` (str ≤ 40),
   descriptions in the French declaration style. Deliberate pin change of
   `board_declarations.json`; realtime declarations unchanged apart from the same fields.
   Tests: declaration pin, old stored cards without the fields still read.
-- [ ] 1.2 `services/tools/bind.py` révision branch per D20; parcours ignores both fields.
+- [x] 1.2 `services/tools/bind.py` révision branch per D20; parcours ignores both fields.
   Refusal output for `key` lists available refs per chapter (« Kapitel 2: 6.1.1, 6.1.2 a) »)
   in the course language; new reasons only if needed (`chapter`: no such chapter number;
   `section`: section not in that chapter or not covering the ref), each with four language rows.
   Tests (`test_bind.py`): same ref in two chapters → unbound without `chapter`, bound with it;
   wrong chapter number; section not covering the ref; variant with/without chapter+section;
   one-section scope unchanged; parcours with the fields unchanged.
-- [ ] 1.3 `prompts/modes/revision.<lang>.md` (4): name `chapter` (and `section` for a variant) in
+- [x] 1.3 `prompts/modes/revision.<lang>.md` (4): name `chapter` (and `section` for a variant) in
   `check`. Deliberate `system_text_sha*` pin changes for révision only.
-- [ ] 1.4 Integration: two-chapter révision (fixture packs with colliding refs) → presentation with
+- [x] 1.4 Integration: two-chapter révision (fixture packs with colliding refs) → presentation with
   the right chapter, section, version; submission works.
+
+Verification: focused binding and presentation tests passed (46); backend suite: 6386 passed,
+15 skipped; frontend typecheck, lint and tests passed (1880 tests). The backend suite ran with four
+workers outside the sandbox; sandboxed asynchronous tests hung.
 
 ## Phase 2 — Review labels in the pack
 

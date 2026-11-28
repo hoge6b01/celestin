@@ -202,6 +202,8 @@ class TaskArgs(_Model):
 class CheckSpec(_Model):
     exercise: Annotated[str | None, Field(max_length=24, description="Numéro de l’exercice, éventuellement suivi d’un espace et de la partie, par exemple 6.1.2 b)."), NOT_PROSE] = None
     task: TaskArgs | None = None
+    chapter: Annotated[int | None, Field(ge=1, le=40, description="Numéro du chapitre dans la révision.")] = None
+    section: Annotated[str | None, Field(max_length=40, description="Identifiant de la section dans le chapitre."), NOT_PROSE] = None
 
 
 class ExerciseCard(_Card):

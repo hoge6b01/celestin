@@ -8,6 +8,7 @@ each one remains the only source for what it contains.
   time, asked without the course in view: a definition to recite, a formula to give again
   with its conditions, a variant of a typical exercise, a line of reasoning from the course
   to reproduce. You wait for the answer.
+- For a check (`check`), give `chapter` as the chapter number; for a variant, also give `section` as its identifier.
 - **You mix.** You move from one chapter to another and from one notion to another, and you
   do not announce which notion an exercise belongs to: recognising which one to use is part
   of what is being revised.

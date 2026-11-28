@@ -146,3 +146,36 @@ async def test_report_cannot_create_or_replay_a_forged_presentation(make_client)
         assert not {"exercise_id", "status", "eligible"} & saved.keys()
         with client.app.state.repos.chapters._factory() as session:
             assert session.scalar(select(func.count()).select_from(ExercisePresentationRow)) == 0
+
+
+async def test_two_chapter_revision_binds_and_submits_the_selected_chapter(make_client):
+    from pathlib import Path
+    from app.db.models import ExercisePresentationRow
+    from tests.integration.test_revision_endpoint import add_chapter
+
+    card = {"kind": "exercise", "title": "Exercice", "statement": "Inventé",
+            "check": {"exercise": "6.1.2 b)", "chapter": 2}}
+    client, _ = make_client(FakeLLM([[tool_call("display_board", {"card": card})], [Completed()]]))
+    async with client:
+        second = add_chapter(client, Path(__file__).parents[1] / "fixtures/chapters/suites")
+        with client.app.state.repos.chapters._factory() as session:
+            for chapter_id in (CHAPTER_ID, second):
+                chapter = session.get(ChapterRow, chapter_id)
+                chapter.pack = chapter.pack.replace("#### 6.1.2\n", "#### 6.1.2\n\na) Calcule.\nb) Calcule.\n", 1)
+                chapter.pack = chapter.pack.replace("### 6.2", "**Clé b):** number 3\n\n### 6.2", 1)
+                if chapter_id == second:
+                    version = chapter.content_version
+            session.commit()
+        url = f"/api/courses/{COURSE_ID}/revision"
+        revision = (await client.post(url, json={"chapter_ids": [CHAPTER_ID, second]})).json()["revision"]
+        response = await client.post("/api/revision/turn", json={"course_id": COURSE_ID,
+            "revision_id": revision["id"], "message": None})
+        events = sse_frames(response.text)
+        board = next(data for name, data in events if name == "board.set")["card"]
+        assert next(data for name, data in events if name == "turn.stored")["exercise_ids"] == [board["exercise_id"]]
+        with client.app.state.repos.chapters._factory() as session:
+            row = session.get(ExercisePresentationRow, board["exercise_id"])
+            assert (row.chapter_id, row.section_id, row.content_version) == (second, "sa-applications", version)
+        submission = await client.post("/api/answers", json={"exercise_id": board["exercise_id"],
+            "answer": "3", "source": "card", "request_id": "two-chapter-test"})
+        assert submission.status_code == 200 and submission.json()["verdict"] == "correct"

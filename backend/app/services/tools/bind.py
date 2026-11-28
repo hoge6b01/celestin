@@ -42,6 +42,13 @@ _AVAILABLE = by_language(
     de="Verfügbare Schlüsselreferenzen: {refs}.",
 )
 _NONE = by_language(fr="aucune", en="none", nl="geen", de="keine")
+_CHAPTER = by_language(fr="Chapitre {number}", en="Chapter {number}", nl="Hoofdstuk {number}", de="Kapitel {number}")
+_LOCATION = by_language(
+    fr={"chapter": "chapitre inconnu", "section": "section absente du chapitre ou ne couvrant pas la référence"},
+    en={"chapter": "unknown chapter", "section": "section absent from chapter or not covering the reference"},
+    nl={"chapter": "onbekend hoofdstuk", "section": "sectie ontbreekt in het hoofdstuk of dekt de verwijzing niet"},
+    de={"chapter": "unbekanntes Kapitel", "section": "Abschnitt fehlt im Kapitel oder umfasst die Referenz nicht"},
+)
 
 
 def normalise_exercise_ref(reference: str) -> str:
@@ -81,7 +88,7 @@ def bind(card: ExerciseCard | CheckQuestionCard, ctx: TurnContext):
         if reason == "key":
             fields["exercise_ref"] = check.exercise
         log.info("exercise_unbound", extra=fields)
-        output = _UNBOUND[ctx.language].format(reason=_REASONS[ctx.language][reason])
+        output = _UNBOUND[ctx.language].format(reason=(_LOCATION[ctx.language] if reason in ("chapter", "section") else _REASONS[ctx.language])[reason])
         if reason == "key":
             references = sorted(refs)
             output += " " + _AVAILABLE[ctx.language].format(refs=", ".join(references) or _NONE[ctx.language])
@@ -93,15 +100,30 @@ def bind(card: ExerciseCard | CheckQuestionCard, ctx: TurnContext):
         return unbound("spec")
     exercise_ref = normalise_exercise_ref(check.exercise) if check.exercise is not None else None
     if ctx.mode == "revision":
+        chapters = ctx.scope.chapters
+        if check.chapter is not None:
+            chapters = tuple(chapter for chapter in chapters if chapter.number == check.chapter)
+            if not chapters:
+                return unbound("chapter")
         if exercise_ref is not None:
-            available = {ref for chapter in ctx.scope.chapters for ref, key in chapter.keys.items() if key.status != "needs_review"}
-            if not any(exercise_ref in chapter.keys for chapter in ctx.scope.chapters):
+            available = [f"{_CHAPTER[ctx.language].format(number=chapter.number)}: " +
+                         (", ".join(sorted(ref for ref, key in chapter.keys.items() if key.status != "needs_review")) or _NONE[ctx.language])
+                         for chapter in ctx.scope.chapters]
+            matching = tuple(chapter for chapter in chapters if exercise_ref in chapter.keys)
+            if not matching:
                 return unbound("key", available)
-            choices = [(chapter, section) for chapter in ctx.scope.chapters for section in chapter.curriculum.sections
+            if check.chapter is None and len(matching) != 1:
+                return unbound("scope")
+            choices = [(chapter, section) for chapter in matching for section in chapter.curriculum.sections
                        if exercise_ref in chapter.keys and any(_covers(exercise_ref, ref) for ref in section.exercises)]
         else:
-            # A task names no chapter or section: only a single possible section is safe.
-            choices = [(chapter, section) for chapter in ctx.scope.chapters for section in chapter.curriculum.sections]
+            choices = [(chapter, section) for chapter in chapters for section in chapter.curriculum.sections]
+            if sum(len(chapter.curriculum.sections) for chapter in ctx.scope.chapters) != 1 and (check.chapter is None or check.section is None):
+                return unbound("scope")
+        if check.section is not None:
+            choices = [(chapter, section) for chapter, section in choices if section.id == check.section]
+            if not choices:
+                return unbound("section")
         if len(choices) != 1:
             return unbound("scope")
         chapter, section = choices[0]

@@ -96,7 +96,7 @@ NOT_PROSE_FIELDS: dict[str, set[str]] = {
     "Step": {"tex"},
     "ExerciseCard": {"kind"},
     "CheckQuestionCard": {"kind"},
-    "CheckSpec": {"exercise"},
+    "CheckSpec": {"exercise", "section"},
     "TaskArgs": {"kind", "solve", "evaluate", "at", "variable"},
     "Option": {"id"},
     "RecapCard": {"kind"},

@@ -233,7 +233,7 @@ def exercise_statement(markdown, ref, language) -> str | None
 class CheckSpec(BaseModel):     # optional `check` on ExerciseCard and CheckQuestionCard
     exercise: Annotated[str, Field(max_length=24)] | None      # pack ref
     task: TaskArgs | None                                       # variant
-    chapter: Annotated[int, Field(ge=1)] | None                  # révision chapter number
+    chapter: Annotated[int, Field(ge=1, le=40)] | None           # révision chapter number
     section: Annotated[str, Field(max_length=40)] | None         # section id
 class TaskArgs(BaseModel):
     kind: Kind; solve: str | None; evaluate: str | None; at: str | None

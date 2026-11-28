@@ -283,3 +283,78 @@ async def test_tutor_can_correct_unknown_reference_in_same_turn():
     boards = [event.card for event in events if isinstance(event, BoardSetEvent)]
     assert len(boards) == 2 and boards[-1].exercise_id
     assert ctx.presentations[-1].binding == {"exercise": "6.1.3 a)"}
+
+
+def test_revision_colliding_references_require_chapter():
+    from dataclasses import replace
+
+    ctx = _revision_context(pool=True)
+    first = ctx.scope.chapters[0]
+    second = replace(first, number=2, id="c" * 32, version=7)
+    ctx.revision = replace(ctx.scope, chapters=(first, second))
+    card = {"kind": "exercise", "title": "A", "statement": "Original", "check": {"exercise": "6.1.2"}}
+    assert show(card, ctx).output and not ctx.presentations
+    card["check"]["chapter"] = 2
+    assert show(card, ctx).card.exercise_id
+    result = ctx.presentations[-1]
+    assert (result.chapter_id, result.section_id, result.content_version) == (second.id, "exos", 7)
+
+
+def test_revision_explicit_location_and_invalid_location():
+    from dataclasses import replace
+
+    ctx = _revision_context(pool=True)
+    first = ctx.scope.chapters[0]
+    second = replace(first, number=2, id="c" * 32)
+    ctx.revision = replace(ctx.scope, chapters=(first, second))
+    card = {"kind": "exercise", "title": "A", "statement": "Original", "check": {"exercise": "6.1.2", "chapter": 3}}
+    assert "unbekanntes Kapitel" in show(card, ctx).output
+    card["check"] = {"exercise": "6.1.2", "chapter": 2, "section": "wrong"}
+    assert "Abschnitt" in show(card, ctx).output
+    card["check"] = {"task": {"kind": "number", "evaluate": "2*x", "at": "3", "variable": "x"}, "chapter": 2}
+    assert show(card, ctx).output and not ctx.presentations
+    card["check"]["section"] = "exos"
+    assert show(card, ctx).card.status == "computed"
+    assert ctx.presentations[-1].chapter_id == second.id
+
+
+def test_parcours_ignores_revision_location():
+    ctx = context()
+    card = {"kind": "exercise", "title": "A", "statement": "Original", "check": {"exercise": "6.1.1", "chapter": 40, "section": "other"}}
+    assert show(card, ctx).card.exercise_id
+    assert ctx.presentations[-1].section_id == "exos"
+
+
+def test_check_spec_old_cards_and_chapter_bounds():
+    from pydantic import ValidationError
+    from app.domain.board import CheckSpec
+
+    assert CheckSpec.model_validate({"exercise": "6.1.2"}).chapter is None
+    assert CheckSpec(chapter=40).chapter == 40
+    with pytest.raises(ValidationError):
+        CheckSpec(chapter=41)
+
+
+@pytest.mark.parametrize("language,label", [("fr", "Chapitre"), ("en", "Chapter"), ("nl", "Hoofdstuk"), ("de", "Kapitel")])
+def test_revision_unknown_ref_lists_refs_per_chapter(language, label):
+    from dataclasses import replace
+
+    ctx = _revision_context(pool=True)
+    first = ctx.scope.chapters[0]
+    ctx.revision = replace(ctx.scope, chapters=(first, replace(first, number=2, id="c" * 32)))
+    ctx.language = language
+    result = show({"kind": "exercise", "title": "A", "statement": "Original", "check": {"exercise": "6.9.9"}}, ctx)
+    assert f"{label} 1: 6.1.1, 6.1.2" in result.output
+    assert f"{label} 2: 6.1.1, 6.1.2" in result.output
+
+
+def test_revision_named_section_must_cover_ref():
+    from dataclasses import replace
+
+    ctx = _revision_context(pool=True)
+    chapter = ctx.scope.chapters[0]
+    other = chapter.curriculum.sections[0].model_copy(update={"id": "other", "exercises": ["6.9.1"]})
+    curriculum = chapter.curriculum.model_copy(update={"sections": [chapter.curriculum.sections[0], other]})
+    ctx.revision = replace(ctx.scope, chapters=(replace(chapter, curriculum=curriculum),))
+    card = {"kind": "exercise", "title": "A", "statement": "Original", "check": {"exercise": "6.1.2", "chapter": 1, "section": "other"}}
+    assert show(card, ctx).output and not ctx.presentations
