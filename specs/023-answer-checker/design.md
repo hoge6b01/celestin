@@ -227,12 +227,14 @@ def exercise_statement(markdown, ref, language) -> str | None
 - `PackIndex.keys: frozenset[ExerciseRef]`. The pack view API (`GET …/pack`) gains
   `keys: [{ref, status}]`.
 
-### 3.9 Binding: `app/services/tools/bind.py` (023a)
+### 3.9 Binding: `app/services/tools/bind.py` (023a, extended in 023b)
 
 ```python
 class CheckSpec(BaseModel):     # optional `check` on ExerciseCard and CheckQuestionCard
     exercise: Annotated[str, Field(max_length=24)] | None      # pack ref
     task: TaskArgs | None                                       # variant
+    chapter: Annotated[int, Field(ge=1)] | None                  # révision chapter number
+    section: Annotated[str, Field(max_length=40)] | None         # section id
 class TaskArgs(BaseModel):
     kind: Kind; solve: str | None; evaluate: str | None; at: str | None
     variable: Annotated[str, Field(pattern=r"^[a-z]$")]
@@ -252,6 +254,13 @@ class TaskArgs(BaseModel):
 4. Failure: the card is shown unbound; the tool output says why in the course language
    (« … ist nicht prüfbar: … Begleite ohne Urteil. »). Never a tool error.
 5. Voice: `/api/voice/tool` never binds (`check` is ignored there).
+
+In révision (D20), a pack ref with `chapter` binds in that chapter: the section is the
+one section covering the ref, or the named `section` if it covers it. Without `chapter`, the ref
+binds only when exactly one chapter has it; the section must still be unambiguous or named and
+cover the ref. A variant needs `chapter` and `section` unless the scope has exactly one section.
+Invalid or ambiguous bindings remain unbound. In parcours both fields are ignored. Chapter is the
+number used by `record_result`, not a database id.
 
 Declarations: `ExerciseCard` and `CheckQuestionCard` gain `check`; `CheckQuestionCard`'s
 declaration model has no `correct_option_id`/`feedback` (D9). The server-set fields
@@ -370,15 +379,25 @@ curriculum by `CurriculumCache` per (chapter id, content version), task recomput
 
 ### 3.16 Révision record and labels (023b)
 
-- `exercise_results` (migration in 023b): submission id (unique), owner, course, chapter, section,
-  conversation (`SET NULL`), exercise ref or variant task, kind, verdict (`RECORDABLE`), basis,
-  content version, created_at; inserted in the submission transaction for révision submissions
-  made after 023b ships; no backfill. Reads at the current content version.
-- Bilan and state message: per section, the self-assessment as today and the checked exercises
-  (ref or task, verdict, source, date), review-labelled ones apart.
-- Labels: the pack's explicit label (key-line or heading syntax fixed in 023b); a per-exercise
-  override outside the pack. Version and deletion rules of overrides and results are decided when
-  023b is planned (`decisions.md` §14.2 holds the recommendation).
+- **Material label (D21):** one line after an exercise heading (`#### x.y.z`) and before its key
+  lines: `**Wiederholung:** <material's own mark>` (French `Rappel`, English `Review`, Dutch
+  `Herhaling`). The text is required and 1–60 characters. One label per exercise is inherited by
+  its parts; it is excluded from the statement shown on a card. Nothing is inferred.
+- **Override (D22):** `exercise_label_overrides` holds user, course, chapter, content version,
+  exercise ref, `review` boolean and creation time, unique per user, chapter, version and ref.
+  Only pack refs can be labelled. Reads use the current content version, so a pack change leaves
+  the old override behind; a progress reset keeps it. Clearing returns to the material's label.
+  User, course and chapter deletion cascade.
+- **Results (D23):** `exercise_results` holds a unique submission id, user, course, chapter,
+  section, conversation, exercise ref or variant task, kind, recordable verdict, basis, content
+  version and creation time. It is inserted only in `store_submission`'s transaction for a
+  révision presentation with a `RECORDABLE` verdict; there is no backfill. Reads use the current
+  content version. User, course, chapter and submission deletion cascade; conversation deletion
+  sets its reference to null.
+- **Display (D24):** per section, show the latest result per exercise (pack ref or variant task
+  text), newest first; at most five per section in the state message and all in the Bilan.
+  Review-labelled exercises form their own group. The state message names verdict, source and
+  date, never an answer or key.
 
 ### 3.17 Chat candidates (023c)
 
@@ -399,10 +418,11 @@ curriculum by `CurriculumCache` per (chapter id, content version), task recomput
 | `answer_submissions` | 023a | new table (3.11) |
 | Transcript entries | 023a | `submission` entry; cards with `exercise_id`, `status`; 023c: `LearnerEntry.id` |
 | `ExerciseCard`, `CheckQuestionCard` | 023a | `check`; choice declaration without legacy fields; lenient reading model |
-| `PackIndex`, `LessonChapter`, `RevisionChapter` | 023a | `keys` |
+| `PackIndex`, `LessonChapter`, `RevisionChapter` | 023a / 023b | `keys`; 023b: `labels` |
 | SSE | 023a | `turn.stored` |
 | API | 023a | `POST /api/answers`; séance/révision reads gain per-card eligibility; pack view `keys` |
-| `exercise_results`, label overrides | 023b | 3.16 |
+| `CheckSpec` | 023b | optional `chapter` and `section` (3.9) |
+| `exercise_results`, `exercise_label_overrides` | 023b | versioned results and overrides (3.16) |
 
 ## 5. Error handling
 
@@ -466,7 +486,7 @@ card's verdict is authoritative.
 
 - **023a**: plan now. Exact names of routes, entries and events may be adjusted in the plan if the
   code suggests better ones; the contracts above stand.
-- **023b**: decide label syntax, override and result lifecycle (`decisions.md` §14.2).
+- **023b**: decided; see §3.16 and `decisions.md` §15.
 - **023c**: confirm the message-id change in both turn routes.
 - **Probes**: fix the metric when written (`decisions.md` §14.3).
 - Spec 022's contract stays deferred until that spec is resumed.

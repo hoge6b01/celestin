@@ -209,7 +209,8 @@ whole section.
    révision submission with a recordable verdict (`correct`, `incorrect`, `precision`,
    `unit_differs`, `form_differs`) is also recorded as the result of **that exercise** (pack
    reference or variant task), with date, verdict, basis, chapter and section, in the
-   submission's own transaction. Earlier submissions are not imported.
+   submission's own transaction. A pack exercise in a révision over several chapters can be
+   bound. Earlier submissions are not imported.
 2. A checker result never sets or changes the section's self-assessment and never marks a section
    as mastered.
 3. The « Bilan » and the révision's state message show per section the latest self-assessment and

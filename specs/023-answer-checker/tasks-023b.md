@@ -3,7 +3,7 @@
 Plan for **stage 023b only**: requirements R5 (révision record per exercise, review labels), design
 §3.16, D10, D19, and the révision binding deferred from 023a (`tasks.md`, Deviations, phase 4).
 023a is complete (`tasks.md`). 023c (chat candidates) gets its own plan later.
-Branch: `feature/023-answer-checker`. Status: **plan approved by the owner (28.11.2026), D20–D24 accepted; implementation not started**.
+Branch: `feature/023-answer-checker`. Status: **plan approved by the owner (28.11.2026), D20–D24 accepted; phase 0 spec edits complete; owner diff review pending**.
 
 Rules for every phase (as 023a):
 - Backend `cd backend && uv run pytest -q`, frontend `npm run typecheck && npm run lint && npm test`
@@ -32,10 +32,10 @@ Design §10 leaves these to the 023b plan. Phase 0 writes them into `design.md` 
 
 **Goal:** design and decisions describe D20–D24. **Verify:** owner reads the diff.
 
-- [ ] 0.1 `design.md`: §3.9 révision binding (D20), §3.16 rewritten with D21–D24, §4 data models
+- [x] 0.1 `design.md`: §3.9 révision binding (D20), §3.16 rewritten with D21–D24, §4 data models
   (`CheckSpec.chapter/section`, `exercise_results`, `exercise_label_overrides`, `PackIndex.labels`),
   §10 « 023b: decided, see §3.16 ». `decisions.md` §15: D20–D24 with the reasons above.
-- [ ] 0.2 `requirements.md` R5: add « a pack exercise in a révision over several chapters can be
+- [x] 0.2 `requirements.md` R5: add « a pack exercise in a révision over several chapters can be
   bound » (R5.1 needs it); nothing else changes.
 
 ## Phase 1 — Binding in a révision over several chapters

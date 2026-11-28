@@ -211,3 +211,29 @@ recommendation:
 4. **Consolidation.** `requirements.md` and `design.md` are rewritten as the current state, with
    the stage of each part (023a, 023b, 023c); §§6–13 move here unchanged. No further review round:
    the next step is the plan for stage 023a only.
+
+
+## 15. Stage 023b decisions (owner, 28 November 2026)
+
+- **D20 — Révision binding.** `CheckSpec` gains chapter number and section id. A pack ref binds
+  in the named chapter, in the unique covering section or the named covering section. Without a
+  chapter it binds only if exactly one chapter has it. A variant needs both fields unless the
+  scope has exactly one section; parcours ignores both. Packs reuse exercise numbers, so a
+  multi-chapter révision otherwise cannot bind colliding refs and record their results.
+- **D21 — Label syntax.** A single line after the exercise heading and before key lines uses
+  `**Wiederholung:** <mark>` (fr `Rappel`, en `Review`, nl `Herhaling`, de `Wiederholung`).
+  The material's own text is required, 1–60 characters; parts inherit it and card statements
+  exclude it. This preserves explicit marks without inferring one.
+- **D22 — Label override.** A per-user, chapter, content-version and pack-ref override stores a
+  review boolean outside the pack. Reads use the current version; a pack change leaves the old
+  override behind, a progress reset keeps it, and clearing it restores the material label. User,
+  course and chapter deletion cascade. Variants cannot be labelled. This keeps corrections tied
+  to the material they describe without resetting progress.
+- **D23 — Result lifecycle.** Results mirror `revision_results`: current-version reads, cascades
+  on user, course and chapter, conversation `SET NULL`, submission `CASCADE`. Only
+  `store_submission` inserts one, atomically, for a révision presentation with a `RECORDABLE`
+  verdict; no backfill. This aligns the record with its submission and existing revision lifecycle.
+- **D24 — Display.** Per section show the latest result per exercise, newest first, at most five
+  in the state message and all in the Bilan; group review-labelled exercises separately. The
+  state message names verdict, source and date, never answer or key. This gives useful context
+  while keeping the state message bounded.
