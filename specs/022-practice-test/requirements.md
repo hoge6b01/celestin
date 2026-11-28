@@ -3,6 +3,33 @@
 Status: requirements only, parked by the owner (22 November 2026). Not to be designed or built
 until the owner resumes it.
 
+> **Outdated against spec 023 (noted 28 November 2026).** These requirements predate every decision
+> of spec 023 (answer checker) and must be revised before a design, preferably after 023b. Where
+> they disagree, `specs/023-answer-checker/` wins:
+>
+> 1. Keys (R3.1): not the pack's « Antwort » but a validated `**Schlüssel …:**` key line, or a key
+>    the code computes from a task line (evaluate or solve).
+> 2. Answer kinds (§1.1): defined by 023 (number, expression, interval, set, point, word, choice,
+>    mapping); 022 should refer to them, not redefine them.
+> 3. Numbers: exact unless the material states a rounding (`≈`, « rund », « auf … ») or `±`; no
+>    general tolerance.
+> 4. Expressions: equivalence only when provable exactly; no sampling at points.
+> 5. Choice: `correct_option_id` on the card is gone; the option comes from the key.
+> 6. Verdicts (R5.2): 023 adds `precision`, `unit_differs`, `form_differs`, `form_unchecked`,
+>    `undecided` and a basis (material, computed, both); the report must say how each counts.
+> 7. Record (R7.3): 023b stores checker results per exercise and never sets a section's
+>    self-assessment; the section summary of R7.3 contradicts it and has to be redecided here
+>    (023 leaves summaries over several exercises to 022).
+> 8. Timing: 023a checks and shows a verdict at each card submission; a test must hold verdicts
+>    back until hand-in, a new requirement on 023's mechanism.
+> 9. Open questions §6: 2 (variants) is settled by 023 (only with a verifiable key); 3 is partly
+>    settled (sub-parts such as `6.1.2 b)` bind separately).
+> 10. Supply: in the NRW textbooks only about a quarter of the exercises have a solution in the
+>     book; a sheet of checked items depends on computed variants.
+>
+> Still valid: the mode and its flow, test conditions, self-assessed items, correction, past
+> tests, and the non-functional requirements.
+
 ## 1. Introduction
 
 A fourth way to work on a course. The student picks the chapters a coming test covers, sets a
