@@ -127,9 +127,12 @@ The `*_language` params of an issue hold codes and are named in the reader's lan
 
 `registry.declarations(mode, language)` and `realtime_declarations(mode, language)` are built once
 per pair. `TOOL_TEXT[language]` is an overlay of `{tool: {JSON pointer: text}}` applied on top of the
-declaration built from the code; it is empty for all languages, so the English and Dutch declarations equal
-the French ones until the English probes show French leaking from the descriptions into an English
-course's speech or cards. Then only the texts that leak are written there, with one more snapshot.
+declaration built from the code; it is empty for French, English and Dutch, so those declarations equal
+the French ones until a probe shows French leaking from the descriptions into a course's speech or
+cards. Then only the texts that leak are written there, with a test. German has one entry: a
+real-model run (28 November 2026) said « Étape suivante » in a German course, the button name the
+`propose_next_step` description gives, so that description is German and names « Nächster Schritt »;
+every other German declaration is the French one (`test_model_text_de.py`).
 The refusals the rules return stay French in the other two languages (they are an exchange between the tool
 and the model; the model answers in the course's language).
 

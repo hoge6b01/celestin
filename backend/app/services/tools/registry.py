@@ -223,7 +223,22 @@ def offered(mode: Mode) -> tuple[str, ...]:
 # the one built from the code, French; both rows are empty until the English probes show
 # French leaking from the descriptions into an English course's speech, and then only the
 # texts that leak are written here, with one more snapshot (`board_declarations_en.json`).
-TOOL_TEXT: dict[CourseLanguage, dict[str, dict[str, str]]] = by_language(fr={}, en={}, nl={}, de={})
+# German (spec 021): a real-model run said « Étape suivante » in a German course, the button
+# name `propose_next_step` declares; its description is the one German text so far.
+TOOL_TEXT: dict[CourseLanguage, dict[str, dict[str, str]]] = by_language(
+    fr={},
+    en={},
+    nl={},
+    de={
+        "propose_next_step": {
+            "/description": (
+                "Aktiviert die Schaltfläche „Nächster Schritt“ an der Tafel. Rufe es auf, wenn du mit "
+                "dem Austausch zur aktuellen Karte zufrieden bist, und beende dann deinen Zug: Die "
+                "nächste Karte kommt erst nach dem Klick oder einer ausdrücklichen Zustimmung."
+            ),
+        },
+    },
+)
 
 
 def _pointer(declaration: dict[str, Any], pointer: str) -> tuple[Any, str]:
