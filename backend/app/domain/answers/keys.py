@@ -16,6 +16,7 @@ from app.domain.answers.readers import read_choice, read_intervals, read_mapping
 from app.domain.answers.variants import Evaluate, NotCheckable, Solve, task_key
 from app.domain.language import CourseLanguage, by_language
 
+LABEL_WORD = by_language(fr="Rappel", en="Review", nl="Herhaling", de="Wiederholung")
 KEY_LABEL = by_language(fr="Clé", en="Key", nl="Sleutel", de="Schlüssel")
 ANSWER_LABEL = by_language(fr=("Réponse", "Solution", "Corrigé", "Résultat"),
                            en=("Answer", "Solution", "Result", "Working"),
@@ -31,6 +32,10 @@ _FENCE = re.compile(r"^\s*(```|~~~)")
 _FIGURE = re.compile(r"(?:\[\[?(?:figure|figuur|abbildung|diagram|afbeelding|image|illustration)(?:[:\s\]])|!\[|\b(?:figure required|abbildung erforderlich)\b)", re.I)
 _SUB = re.compile(r"^\s*(?:[-*]\s*)?(?:\*\*)?([a-z])\)(?:\*\*)?\s*(.*)$", re.I)
 _ISSUE_FR = {
+    "pack.label_outside": "la marque doit se trouver sous un exercice de la section des exercices",
+    "pack.label_position": "la marque doit précéder les lignes de clés",
+    "pack.label_length": "la marque doit contenir entre 1 et 60 caractères",
+    "pack.label_duplicate": "marque de révision en double pour cet exercice",
     "pack.key_outside": "la clé doit se trouver sous un exercice de la section des exercices",
     "pack.key_duplicate": "clé en double pour cette partie de l'exercice",
     "pack.key_kind": "le type de réponse de la clé est inconnu",
@@ -58,6 +63,10 @@ def _stop_line(language: CourseLanguage) -> re.Pattern[str]:
 def _key_line(language: CourseLanguage) -> re.Pattern[str]:
     return re.compile(rf"^\s*(?:[-*]\s+)?\*\*{re.escape(KEY_LABEL[language])}"
                       r"(?:\s+([^:]*?))?:\*\*\s*(.*)$", re.I)
+
+
+def _review_line(language: CourseLanguage) -> re.Pattern[str]:
+    return re.compile(rf"^\s*(?:[-*]\s+)?\*\*{re.escape(LABEL_WORD[language])}:\*\*\s*(.*?)\s*$", re.I)
 
 
 def _contains_label(text: str, language: CourseLanguage) -> bool:
@@ -266,6 +275,8 @@ def _subref_exists(markdown: str, heading: str, suffix: str, language: CourseLan
             continue
         if not active:
             continue
+        if _review_line(language).match(line):
+            continue
         if stop.match(line):
             selected = False
             continue
@@ -295,6 +306,8 @@ def _figure_refs(markdown: str, language: CourseLanguage) -> set[str]:
             continue
         if re.match(r"^#{1,4}\s", line):
             current, in_statement = None, False
+        if _review_line(language).match(line):
+            continue
         if current and stop.match(line):
             in_statement = False
             continue
@@ -307,13 +320,17 @@ def _figure_refs(markdown: str, language: CourseLanguage) -> set[str]:
     return refs
 
 
-def pack_keys(markdown: str, language: CourseLanguage, exercises_section: int | None = None):
+def parse_pack(markdown: str, language: CourseLanguage, exercises_section: int | None = None):
     keys: dict[str, PackKey] = {}
+    labels: dict[str, str] = {}
+    seen_labels: set[str] = set()
     issues = []
     heading, section, fenced = None, None, False
+    key_seen = False
     seen: set[str] = set()
     figure_refs = _figure_refs(markdown, language)
     label = _key_line(language)
+    review = _review_line(language)
     for line in markdown.splitlines():
         if _FENCE.match(line):
             fenced = not fenced
@@ -328,13 +345,31 @@ def pack_keys(markdown: str, language: CourseLanguage, exercises_section: int | 
             heading = None
         elif match := _HEADING.match(line):
             heading = match.group(1)
+            key_seen = False
         elif line.startswith("#### "):
             heading = None
+        if mark := review.match(line):
+            if not heading or section is None or section != (exercises_section if exercises_section is not None else int(heading.split(".")[0])):
+                issues.append(_issue(heading or "", "pack.label_outside"))
+            elif key_seen:
+                issues.append(_issue(heading, "pack.label_position"))
+            elif heading in seen_labels:
+                labels.pop(heading, None)
+                issues.append(_issue(heading, "pack.label_duplicate"))
+            else:
+                seen_labels.add(heading)
+                text = mark.group(1).strip()
+                if not 1 <= len(text) <= 60:
+                    issues.append(_issue(heading, "pack.label_length"))
+                else:
+                    labels[heading] = text
+            continue
         match = label.match(line)
         if not match:
             continue
         if section is None or (exercises_section is not None and section != exercises_section):
             continue
+        key_seen = True
         suffix = (match.group(1) or "").strip()
         ref = f"{heading} {suffix}".strip() if heading else ""
         valid_suffix = not suffix or bool(re.fullmatch(r"[a-z]\)(?:\s+[a-z])?", suffix, re.I))
@@ -364,7 +399,16 @@ def pack_keys(markdown: str, language: CourseLanguage, exercises_section: int | 
         except (ValueError, BudgetExceeded, NotAlgebraic) as error:
             code = str(error) if str(error).startswith("pack.key_") else "pack.key_unreadable"
             issues.append(_issue(ref, code))
+    return keys, labels, issues
+
+
+def pack_keys(markdown: str, language: CourseLanguage, exercises_section: int | None = None):
+    keys, _, issues = parse_pack(markdown, language, exercises_section)
     return keys, issues
+
+
+def label_for_ref(labels, ref: str) -> str | None:
+    return labels.get(ref.split()[0])
 
 
 def choice_options_present(statement: str, key: ChoiceKey) -> bool:
@@ -420,6 +464,8 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
             active = True
             continue
         if not active:
+            continue
+        if _review_line(language).match(line):
             continue
         if stop.match(line):
             cut_found, in_statement, whole_open = True, False, False
@@ -503,3 +549,33 @@ def drop_invalid_keys(markdown: str, language: CourseLanguage, issues: list, las
              for i, issue in enumerate(issues)]
     lines[section + 1:end] = existing + ([""] if existing and existing[-1].strip() else []) + notes + [""]
     return "\n".join(lines).rstrip() + ("\n" if markdown.endswith("\n") else ""), removed
+
+
+def drop_invalid_labels(markdown: str, language: CourseLanguage, issues: list,
+                        exercises_section: int | None = None) -> tuple[str, int]:
+    """Drop invalid label lines without creating a verification item or logging their text."""
+    label_issues = [issue for issue in issues if issue.code.startswith("pack.label_")]
+    refs = {issue.where.removeprefix("exercice ") for issue in label_issues if issue.where.startswith("exercice ")}
+    outside = any(issue.code == "pack.label_outside" and issue.where == "document" for issue in label_issues)
+    review = _review_line(language)
+    lines, heading, section, fenced, removed = [], None, None, False, 0
+    for line in markdown.splitlines():
+        if _FENCE.match(line):
+            fenced = not fenced
+        if not fenced and (match := _H2.match(line)):
+            section, heading = int(match.group(1)), None
+        elif not fenced and re.match(r"^#{1,3}\s", line):
+            heading = None
+            if line.startswith("## "):
+                section = None
+        elif not fenced and (match := _HEADING.match(line)):
+            heading = match.group(1)
+        elif not fenced and line.startswith("#### "):
+            heading = None
+        if not fenced and review.match(line) and (heading in refs or (heading is None and outside)):
+            removed += 1
+            continue
+        lines.append(line)
+    if not removed:
+        return markdown, 0
+    return "\n".join(lines) + ("\n" if markdown.endswith("\n") else ""), removed

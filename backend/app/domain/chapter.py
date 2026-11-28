@@ -38,6 +38,7 @@ class LessonChapter:
     # The course's language: the model path takes it beside the subject (spec 011).
     language: CourseLanguage = DEFAULT_COURSE_LANGUAGE
     keys: Mapping[str, PackKey] = field(default_factory=dict)
+    labels: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

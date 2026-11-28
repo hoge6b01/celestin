@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from pydantic import ValidationError
 
 from app.domain.chapter import LessonChapter, OwnedChapter
-from app.domain.answers.keys import PackKey, pack_keys
+from app.domain.answers.keys import PackKey, parse_pack
 from app.domain.curriculum import Curriculum, curriculum_from_json
 from app.domain.errors import ChapterNotReady, ChapterUnavailable
 from app.domain.language import DEFAULT_COURSE_LANGUAGE, CourseLanguage
@@ -31,7 +31,7 @@ class CurriculumCache:
         self._size = size
         self._prompts = prompts or PromptLibrary(Path(__file__).resolve().parents[2] / "prompts")
         self._items: OrderedDict[tuple[str, int], Curriculum] = OrderedDict()
-        self._keys: OrderedDict[tuple[str, int, int], Mapping[str, PackKey]] = OrderedDict()
+        self._keys: OrderedDict[tuple[str, int, int], tuple[Mapping[str, PackKey], Mapping[str, str]]] = OrderedDict()
         self._lock = Lock()  # routes read it from the threadpool
 
     def get(
@@ -53,21 +53,26 @@ class CurriculumCache:
     def exercises_section(self, subject: Subject, language: CourseLanguage) -> int:
         return self._prompts.template(subject, language).exercises_section
 
-    def get_keys(self, chapter_id: str, version: int, pack: str, language: CourseLanguage,
-                 exercises_section: int) -> Mapping[str, PackKey]:
+    def get_pack_data(self, chapter_id: str, version: int, pack: str, language: CourseLanguage,
+                 exercises_section: int) -> tuple[Mapping[str, PackKey], Mapping[str, str]]:
         cache_key = (chapter_id, version, exercises_section)
         with self._lock:
             found = self._keys.get(cache_key)
             if found is not None:
                 self._keys.move_to_end(cache_key)
                 return found
-        parsed, _ = pack_keys(pack, language, exercises_section)
-        frozen = MappingProxyType(parsed)
+        parsed, labels, _ = parse_pack(pack, language, exercises_section)
+        frozen = (MappingProxyType(parsed), MappingProxyType(labels))
         with self._lock:
             self._keys[cache_key] = frozen
             while len(self._keys) > self._size:
                 self._keys.popitem(last=False)
         return frozen
+
+
+    def get_keys(self, chapter_id: str, version: int, pack: str, language: CourseLanguage,
+                 exercises_section: int) -> Mapping[str, PackKey]:
+        return self.get_pack_data(chapter_id, version, pack, language, exercises_section)[0]
 
 
 def to_lesson_chapter(owned: OwnedChapter, cache: CurriculumCache) -> LessonChapter:
@@ -81,6 +86,8 @@ def to_lesson_chapter(owned: OwnedChapter, cache: CurriculumCache) -> LessonChap
     except ValidationError as exc:
         log.error("chapter_invalid", extra={"chapter_id": chapter.id, "issues": exc.error_count()})
         raise ChapterUnavailable() from exc
+    keys, labels = cache.get_pack_data(chapter.id, chapter.content_version, chapter.pack, owned.course.language,
+                                       cache.exercises_section(owned.course.subject, owned.course.language))
     return LessonChapter(
         id=chapter.id,
         subject=owned.course.subject,
@@ -89,6 +96,5 @@ def to_lesson_chapter(owned: OwnedChapter, cache: CurriculumCache) -> LessonChap
         pack=chapter.pack,
         curriculum=curriculum,
         version=chapter.content_version,
-        keys=cache.get_keys(chapter.id, chapter.content_version, chapter.pack, owned.course.language,
-                            cache.exercises_section(owned.course.subject, owned.course.language)),
+        keys=keys, labels=labels,
     )

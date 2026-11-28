@@ -222,6 +222,7 @@ class RevisionService:
                     curriculum=chapter.lesson.curriculum,
                     progress=chapter.progress,
                     keys=chapter.lesson.keys,
+                    labels=chapter.lesson.labels,
                 )
             )
         versions = {c.id: c.version for c in chosen}

@@ -181,3 +181,18 @@ def test_index_uses_the_title_without_its_numbering() -> None:
     pack = maths().replace("# Les fonctions", "# Chapitre 1 : les fonctions", 1)
     index, issues = index_pack(pack, template("mathematics"), 60_000)
     assert not issues and index is not None and index.title == "Les fonctions du premier degré"
+
+
+def test_review_labels_are_in_the_pack_index():
+    pack = maths().replace("#### 6.1.1\n", "#### 6.1.1\n**Rappel:** À revoir\n", 1)
+    index, issues = index_pack(pack, template("mathematics"))
+    assert not issues and index.labels == {"6.1.1": "À revoir"}
+
+
+def test_german_review_mark_is_preserved_in_pack_index():
+    template_path = TEMPLATES / "mathematics.pack.de.md"
+    german_template = parse_template(template_path.read_text(encoding="utf-8"), template_path, "de")
+    pack = (PACKS / "maths_valid_de.md").read_text(encoding="utf-8")
+    pack = pack.replace("#### 6.1.1\n", "#### 6.1.1\n**Wiederholung:** Kannst du das noch?\n", 1)
+    index, issues = index_pack(pack, german_template)
+    assert not issues and index.labels == {"6.1.1": "Kannst du das noch?"}

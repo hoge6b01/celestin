@@ -66,8 +66,8 @@ def test_content_and_lesson_share_cached_keys_and_template_section(monkeypatch):
     pack = ("## 1. Introduction\n**Clé:** legend\n## 6. Exercices\n### 6.1\n"
             "#### 6.1.1\n**Clé:** number 4\n")
     calls = []
-    real = module.pack_keys
-    monkeypatch.setattr(module, "pack_keys", lambda text, language, section: (
+    real = module.parse_pack
+    monkeypatch.setattr(module, "parse_pack", lambda text, language, section: (
         calls.append(section) or real(text, language, section)))
     cache = CurriculumCache()
     chapter = owned(version=1, pack=pack)
@@ -90,3 +90,13 @@ def test_invalid_stored_curriculum_is_unavailable_and_logged(caplog):
     with caplog.at_level(logging.ERROR), pytest.raises(ChapterUnavailable):
         to_lesson_chapter(owned(data={"id": "x", "title": "T", "sections": []}), CurriculumCache())
     assert any(r.message == "chapter_invalid" for r in caplog.records)
+
+
+def test_labels_share_versioned_key_cache():
+    pack = "## 6. Exercices\n### 6.1\n#### 6.1.1\n**Rappel:** À revoir\nCalculer.\n**Clé:** number 4\n"
+    cache = CurriculumCache()
+    first = to_lesson_chapter(owned(version=1, pack=pack), cache)
+    assert first.labels == {"6.1.1": "À revoir"}
+    changed = pack.replace("À revoir", "Autre marque")
+    assert to_lesson_chapter(owned(version=1, pack=changed), cache).labels == first.labels
+    assert to_lesson_chapter(owned(version=2, pack=changed), cache).labels == {"6.1.1": "Autre marque"}

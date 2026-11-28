@@ -3,7 +3,7 @@
 Plan for **stage 023b only**: requirements R5 (révision record per exercise, review labels), design
 §3.16, D10, D19, and the révision binding deferred from 023a (`tasks.md`, Deviations, phase 4).
 023a is complete (`tasks.md`). 023c (chat candidates) gets its own plan later.
-Branch: `feature/023-answer-checker`. Status: **plan approved by the owner (28.11.2026), D20–D24 accepted; phase 0 approved by the owner; phase 1 complete**.
+Branch: `feature/023-answer-checker`. Status: **plan approved by the owner (28.11.2026), D20–D24 accepted; phases 0 and 1 approved by the owner; phase 2 complete**.
 
 Rules for every phase (as 023a):
 - Backend `cd backend && uv run pytest -q`, frontend `npm run typecheck && npm run lint && npm test`
@@ -70,21 +70,25 @@ workers outside the sandbox; sandboxed asynchronous tests hung.
 **Verify:** `uv run pytest tests/unit/test_pack_keys.py -q`; a pack with
 `**Wiederholung:** Kannst du das noch?` shows the label in `PackIndex.labels`.
 
-- [ ] 2.1 `domain/answers/keys.py`: `LABEL_WORD = by_language(fr="Rappel", en="Review",
+- [x] 2.1 `domain/answers/keys.py`: `LABEL_WORD = by_language(fr="Rappel", en="Review",
   nl="Herhaling", de="Wiederholung")`; parse D21 lines into `labels: Mapping[str, str]`
   (exercise ref → words); the label line is a stop line for `exercise_statement` (never in a
   card's statement). Issues (French message + code, catalog rows in four languages): label
   outside an exercise block, empty or > 60 chars, two labels in one exercise. Tests: parse,
   inheritance by parts, statement without the label line, each issue.
-- [ ] 2.2 `PackIndex.labels`; `CurriculumCache` parses labels with the keys (one parse per chapter
+- [x] 2.2 `PackIndex.labels`; `CurriculumCache` parses labels with the keys (one parse per chapter
   and content version); `LessonChapter.labels`, `RevisionChapter.labels`. Tests: cache hit,
   version change.
-- [ ] 2.3 Authoring: `prompts/authoring/pack.<lang>.md` (4) turn « keep explicitly marked review
+- [x] 2.3 Authoring: `prompts/authoring/pack.<lang>.md` (4) turn « keep explicitly marked review
   exercises » into the D21 line with one example; the §6 comment of the 16 templates gains the
   example. Repair: a label issue is repaired like a key issue; a left-over one drops the line (no
   §7 item: a lost label hides nothing). Deliberate pin changes for authoring prompts only.
   Tests: authoring pins, repair drops an invalid label.
-- [ ] 2.4 Pack editor (`PUT …/pack`): label issues are `422 content_invalid`. Test.
+- [x] 2.4 Pack editor (`PUT …/pack`): label issues are `422 content_invalid`. Test.
+
+Verification: backend suite 6408 passed, 15 skipped (four workers outside the sandbox); the
+additional German PackIndex example passed. Frontend typecheck, lint and 1880 tests passed outside
+the sandbox.
 
 ## Phase 3 — Storage: results and overrides
 
@@ -160,4 +164,7 @@ submission, the Rückblick lists it with verdict, source and date; mark it as re
 
 ## Deviations
 
-(none yet)
+- Phase 2: D21 requires the label before key lines; an additional localized `pack.label_position`
+  issue enforces that order, alongside the three planned issue types.
+- Phase 2: no authoring prompt or template hash pins existed to regenerate. Added a 20-entry
+  authoring prefix pin and a test covering each of the four prompts and 16 templates.

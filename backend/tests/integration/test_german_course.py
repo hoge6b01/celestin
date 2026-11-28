@@ -135,7 +135,7 @@ async def test_german_pack_key_save_and_refusal(make_client) -> None:
     url = f"/api/courses/{client.course_id}/chapters/{client.chapter_id}"
     async with client:
         content = (await client.get(f"{url}/content")).json()
-        pack = content["pack"].replace("#### 6.1.1\n", "#### 6.1.1\n**Schlüssel:** number 374\n", 1)
+        pack = content["pack"].replace("#### 6.1.1\n", "#### 6.1.1\n**Wiederholung:** Kannst du das noch?\n**Schlüssel:** number 374\n", 1)
         saved = await client.put(f"{url}/pack", json={"version": content["version"], "pack": pack})
         assert saved.status_code == 200
         assert saved.json()["keys"] == [{"ref": "6.1.1", "status": "material"}]
@@ -152,6 +152,7 @@ async def test_german_pack_key_save_and_refusal(make_client) -> None:
         conversation, _ = service.start(client.user["id"], course, [client.chapter_id])
         revision = service.open_revision(client.user["id"], course, conversation.id)
         assert revision.scope.chapters[0].keys["6.1.1"].key.quantity.value == 374
+        assert revision.scope.chapters[0].labels["6.1.1"] == "Kannst du das noch?"
 
 
 async def test_a_german_turn_is_built_from_the_german_prompt_files(make_client) -> None:
@@ -202,3 +203,13 @@ async def test_another_students_german_course_is_a_404(client: AsyncClient) -> N
     assert turn.status_code == 404
     assert (await client.get("/api/courses", headers=other)).json() == {"courses": []}
     assert LESSON["course_id"] == COURSE_ID
+
+
+async def test_pack_editor_rejects_invalid_review_label(make_client):
+    client, _ = make_client(FakeLLM([]), language="de", locale="de")
+    url = f"/api/courses/{client.course_id}/chapters/{client.chapter_id}"
+    async with client:
+        content = (await client.get(f"{url}/content")).json()
+        pack = content["pack"].replace("#### 6.1.1\n", "#### 6.1.1\n**Wiederholung:** \n", 1)
+        result = await client.put(f"{url}/pack", json={"version": content["version"], "pack": pack})
+        assert result.status_code == 422 and result.json()["code"] == "content_invalid"

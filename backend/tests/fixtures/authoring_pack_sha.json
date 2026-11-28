@@ -1,0 +1,22 @@
+{
+  "authoring/pack.de.md": "c76d1bfd3504a1b7735813e0f89f260bdb9c6a42e14eb2ef73e6c9ccad4ebac4",
+  "authoring/pack.en.md": "07cbf62f759ccfba226f60f83e282153136c1a8d723173aff337b6c5c17a8c03",
+  "authoring/pack.fr.md": "61fcbac3d9f2bfcba5b171450133ad9b8a6054674e165f4813af0447ad781d72",
+  "authoring/pack.nl.md": "7c3182789a8cd4a3c61671e030d6165c1283c9d24e4d60eb9633481c815e9014",
+  "templates/general.pack.de.md": "527d7ebaaa4aa37fb1aba16ee9bd616b25efcc37bf0cfe5f36b840ec464f7f9a",
+  "templates/general.pack.en.md": "b70be415bf03060978ee86b23bf883c07f13acfba0ff5cf5febb000c8a9ff496",
+  "templates/general.pack.fr.md": "4ab6c44b69313c0f1529a817b862b5c68797464eae81ac0fe0995daef6794d59",
+  "templates/general.pack.nl.md": "99b0281cbd6d5fec8c78a48913f30d3322ec76dd35dfc963e73bcd3aac6de036",
+  "templates/languages.pack.de.md": "f571024fb668b62bb7a0ca656e2ff4929c4592203dd8b10ea285cae143853913",
+  "templates/languages.pack.en.md": "483ce94c4799e1feadb528c92593b042ce524612fe8ecf97171004adb62a0058",
+  "templates/languages.pack.fr.md": "875b014418b204d3cbf166e8d6b89b46317de8cd42e0920a027e6fc73f071c35",
+  "templates/languages.pack.nl.md": "bb6895d86733ba12ce1443d27d23fe2c81c67a55efee3ac9127d5a0c7cf844b1",
+  "templates/mathematics.pack.de.md": "82cb78033c3f9220ad79da11171b868cf98307a4f967c8a71f0fc06e3e686500",
+  "templates/mathematics.pack.en.md": "648729d268a29e8e67ef3ca50f1a67819669ce12956aee771bcbca85c5e56f2f",
+  "templates/mathematics.pack.fr.md": "b938d216f2b5f0beab72b2b14c04ac9957dff7b5eb335a748ce073cac8ce8275",
+  "templates/mathematics.pack.nl.md": "fe79c5f7fe8f1da456bd63ef8dcfc4e097965255c41c9c6385f7271437373abb",
+  "templates/sciences.pack.de.md": "9f990af6a2f0b9846f45a7acbbd3d014fc0ba3858d585e0a7acf285b3fee3e26",
+  "templates/sciences.pack.en.md": "d12acbe95a79c7243bf05c42baaaeab55e2f2f0cb20f59c19f8380d0d55236f2",
+  "templates/sciences.pack.fr.md": "001c82cfb75451f02f481fd24be4569936a8c5f2e15814d4d0f9d0d6487e989b",
+  "templates/sciences.pack.nl.md": "a02340762c9d75d5f30a4f420e74e989f64bea6f95c466f0f41bac6a974cce20"
+}

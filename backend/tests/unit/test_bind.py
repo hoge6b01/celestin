@@ -358,3 +358,19 @@ def test_revision_named_section_must_cover_ref():
     ctx.revision = replace(ctx.scope, chapters=(replace(chapter, curriculum=curriculum),))
     card = {"kind": "exercise", "title": "A", "statement": "Original", "check": {"exercise": "6.1.2", "chapter": 1, "section": "other"}}
     assert show(card, ctx).output and not ctx.presentations
+
+
+@pytest.mark.parametrize("language,parts", [
+    ("fr", ("chapitres 1, 2", "indique chapter")),
+    ("en", ("chapters 1, 2", "provide chapter")),
+    ("nl", ("hoofdstukken 1, 2", "geef chapter op")),
+    ("de", ("Kapitel 1, 2", "gib chapter an")),
+])
+def test_ambiguous_reference_explains_chapter_choice(language, parts):
+    from dataclasses import replace
+    ctx = _revision_context(pool=True)
+    first = ctx.scope.chapters[0]
+    ctx.revision = replace(ctx.scope, chapters=(first, replace(first, number=2, id="c" * 32)))
+    ctx.language = language
+    result = show({"kind": "exercise", "title": "A", "statement": "Original", "check": {"exercise": "6.1.2"}}, ctx)
+    assert all(part in result.output for part in parts) and not ctx.presentations

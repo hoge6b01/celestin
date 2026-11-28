@@ -48,6 +48,7 @@ class RevisionChapter:
     curriculum: Curriculum
     progress: Progress = field(default_factory=Progress)
     keys: Mapping[str, PackKey] = field(default_factory=dict)
+    labels: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

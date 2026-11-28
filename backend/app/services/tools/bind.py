@@ -24,16 +24,20 @@ _UNBOUND = by_language(
 _REASONS = by_language(
     fr={"scope": "aucun contexte de section unique", "spec": "demande de vérification ambiguë",
         "key": "aucune clé utilisable", "statement": "énoncé non isolable", "choice": "choix incompatibles",
-        "task": "tâche non calculable"},
+        "task": "tâche non calculable",
+        "chapter": "chapitre inconnu", "section": "section absente du chapitre ou ne couvrant pas la référence", "ambiguous_chapter": "référence dans plusieurs chapitres (chapitres {numbers}) ; indique chapter"},
     en={"scope": "no unique section context", "spec": "ambiguous checking request",
         "key": "no usable key", "statement": "statement cannot be isolated", "choice": "incompatible choices",
-        "task": "task cannot be computed"},
+        "task": "task cannot be computed",
+        "chapter": "unknown chapter", "section": "section absent from chapter or not covering the reference", "ambiguous_chapter": "reference in multiple chapters (chapters {numbers}); provide chapter"},
     nl={"scope": "geen eenduidige sectie", "spec": "dubbelzinnig controleverzoek",
         "key": "geen bruikbare sleutel", "statement": "opgave kan niet worden afgebakend", "choice": "keuzes komen niet overeen",
-        "task": "opgave kan niet worden berekend"},
+        "task": "opgave kan niet worden berekend",
+        "chapter": "onbekend hoofdstuk", "section": "sectie ontbreekt in het hoofdstuk of dekt de verwijzing niet", "ambiguous_chapter": "verwijzing in meerdere hoofdstukken (hoofdstukken {numbers}); geef chapter op"},
     de={"scope": "kein eindeutiger Abschnitt", "spec": "mehrdeutige Prüfanfrage",
         "key": "kein verwendbarer Schlüssel", "statement": "Aufgabe lässt sich nicht sicher abgrenzen", "choice": "Antwortmöglichkeiten passen nicht",
-        "task": "Aufgabe ist nicht berechenbar"},
+        "task": "Aufgabe ist nicht berechenbar",
+        "chapter": "unbekanntes Kapitel", "section": "Abschnitt fehlt im Kapitel oder umfasst die Referenz nicht", "ambiguous_chapter": "Referenz in mehreren Kapiteln (Kapitel {numbers}); gib chapter an"},
 )
 _AVAILABLE = by_language(
     fr="Références de clés disponibles : {refs}.",
@@ -43,12 +47,7 @@ _AVAILABLE = by_language(
 )
 _NONE = by_language(fr="aucune", en="none", nl="geen", de="keine")
 _CHAPTER = by_language(fr="Chapitre {number}", en="Chapter {number}", nl="Hoofdstuk {number}", de="Kapitel {number}")
-_LOCATION = by_language(
-    fr={"chapter": "chapitre inconnu", "section": "section absente du chapitre ou ne couvrant pas la référence"},
-    en={"chapter": "unknown chapter", "section": "section absent from chapter or not covering the reference"},
-    nl={"chapter": "onbekend hoofdstuk", "section": "sectie ontbreekt in het hoofdstuk of dekt de verwijzing niet"},
-    de={"chapter": "unbekanntes Kapitel", "section": "Abschnitt fehlt im Kapitel oder umfasst die Referenz nicht"},
-)
+
 
 
 def normalise_exercise_ref(reference: str) -> str:
@@ -83,12 +82,12 @@ def bind(card: ExerciseCard | CheckQuestionCard, ctx: TurnContext):
     plain = card.model_copy(update={"check": None})
     if not ctx.bind_checks:
         return plain, None
-    def unbound(reason: str, refs=()):
+    def unbound(reason: str, refs=(), numbers=""):
         fields = {"user_id": ctx.user_id, "chapter_id": ctx.chapter_id, "mode": ctx.mode, "reason": reason}
         if reason == "key":
             fields["exercise_ref"] = check.exercise
         log.info("exercise_unbound", extra=fields)
-        output = _UNBOUND[ctx.language].format(reason=(_LOCATION[ctx.language] if reason in ("chapter", "section") else _REASONS[ctx.language])[reason])
+        output = _UNBOUND[ctx.language].format(reason=_REASONS[ctx.language][reason].format(numbers=numbers))
         if reason == "key":
             references = sorted(refs)
             output += " " + _AVAILABLE[ctx.language].format(refs=", ".join(references) or _NONE[ctx.language])
@@ -113,7 +112,7 @@ def bind(card: ExerciseCard | CheckQuestionCard, ctx: TurnContext):
             if not matching:
                 return unbound("key", available)
             if check.chapter is None and len(matching) != 1:
-                return unbound("scope")
+                return unbound("ambiguous_chapter", numbers=", ".join(str(chapter.number) for chapter in matching))
             choices = [(chapter, section) for chapter in matching for section in chapter.curriculum.sections
                        if exercise_ref in chapter.keys and any(_covers(exercise_ref, ref) for ref in section.exercises)]
         else:

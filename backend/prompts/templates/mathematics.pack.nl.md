@@ -64,6 +64,8 @@ zeggen. -->
 
 ## 6. Typische oefeningen
 
+<!-- Bij expliciete herhaling: **Herhaling:** Weet je het nog? (woorden van het materiaal, 1–60 tekens). -->
+
 <!-- Kopieer voor elke bruikbare oplossing uit het materiaal een sleutelregel zonder een oplossing te berekenen. Eén sleutel per deelvraag of benoemd onderdeel. Voorbeelden: **Sleutel:** number 374; **Sleutel a):** set {2; 3} | solve x^2-5x+6=0; **Sleutel:** choice B of A B C D. Facultatief: round <d>, ±<t>, form <vorm>; taak: solve <relatie> of eval <uitdrukking> at <variabele> = <waarde>. Geen sleutel bij ontbrekende of onzekere oplossing of wanneer een figuur of meting nodig is. Als de opgave een bepaalde eenheid vereist, expliciet of als de naast grotere of naast kleinere eenheid, voeg form unit toe. Voorbeeld: voor 4000 mg in de naast grotere eenheid, als het materiaal 4 g geeft, schrijf **Sleutel:** number 4 g form unit. -->
 
 <!-- Groepeer de oefeningen van het materiaal per thema: “### 6.1 <Thema>”, “### 6.2 …”.

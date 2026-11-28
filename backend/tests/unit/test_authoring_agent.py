@@ -325,3 +325,14 @@ def test_exactly_one_source():
         import asyncio
 
         asyncio.run(a.run(chapter_id=CHAPTER_ID, subject="mathematics"))
+
+
+async def test_unrepairable_review_label_is_removed_without_review_note_or_log(caplog):
+    secret = "s" * 61
+    broken = PACK.replace("#### 6.1.1\n", f"#### 6.1.1\n**Rappel:** {secret}\n", 1)
+    a, _ = agent([text(broken), text(broken), data(CURRICULUM)], authoring_max_repairs=1)
+    with caplog.at_level("INFO"):
+        out = await run(a)
+    assert secret not in out.content.pack and "**Rappel:**" not in out.content.pack
+    assert "Une clé non valide a été retirée" not in out.content.pack
+    assert all(secret not in repr(record.__dict__) for record in caplog.records)

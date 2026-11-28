@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict
 from app.config import Settings
 from app.domain.ai_config import AiConfig, priced
 from app.domain.chapter import RunUsage, Stage, token_counts
-from app.domain.answers.keys import drop_invalid_keys, pack_keys
+from app.domain.answers.keys import drop_invalid_keys, drop_invalid_labels, pack_keys
 from app.domain.content import ValidContent, validate_curriculum
 from app.domain.curriculum import Curriculum
 from app.domain.errors import (
@@ -473,17 +473,27 @@ class AuthoringAgent:
             pack = normalise_pack(result.text)
             index, issues = index_pack(pack, template, self._settings.pack_max_chars, alternatives)
             dropped = 0
+            labels_dropped = 0
             if index is None and attempt == self._settings.authoring_max_repairs + 1:
-                while issues and all(issue.code.startswith("pack.key_") for issue in issues):
-                    pack, count = drop_invalid_keys(pack, language, issues, template.headings[-1][0],
-                                                    template.exercises_section)
+                while issues and all(issue.code.startswith(("pack.key_", "pack.label_")) for issue in issues):
+                    label_issues = [issue for issue in issues if issue.code.startswith("pack.label_")]
+                    if label_issues:
+                        pack, count = drop_invalid_labels(pack, language, label_issues, template.exercises_section)
+                    else:
+                        pack, count = drop_invalid_keys(pack, language, issues, template.headings[-1][0],
+                                                        template.exercises_section)
                     if not count:
                         break
-                    dropped += count
+                    if label_issues:
+                        labels_dropped += count
+                    else:
+                        dropped += count
                     index, issues = index_pack(pack, template, self._settings.pack_max_chars, alternatives)
             parsed_keys, _ = pack_keys(pack, language, template.exercises_section)
             stage_extra = {**extra, "keys": len(parsed_keys), "keys_dropped": dropped,
                            "keys_needs_review": sum(key.status == "needs_review" for key in parsed_keys.values())}
+            if labels_dropped:
+                stage_extra["labels_dropped"] = labels_dropped
             self._log_stage("pack", attempt, issues, result, stage_extra, started)
             if index is not None:
                 return pack, index

@@ -316,3 +316,31 @@ def test_figure_scan_resumes_at_next_part_but_ignores_previous_solution(language
     assert not issues and "6.1.2 b)" in keys
     keys, issues = pack_keys(prefix + "b) [[figure: required]]" + suffix, language, 6)
     assert "6.1.2 b)" not in keys and any(issue.code == "pack.key_figure" for issue in issues)
+
+
+@pytest.mark.parametrize("language,word", [("fr", "Rappel"), ("en", "Review"), ("nl", "Herhaling"), ("de", "Wiederholung")])
+def test_review_label_is_indexed_and_not_in_statement(language, word):
+    from app.domain.answers.keys import label_for_ref, parse_pack
+    key_word = {"fr": "Clé", "en": "Key", "nl": "Sleutel", "de": "Schlüssel"}[language]
+    pack = f"## 6. Exercises\n### 6.1\n#### 6.1.2\n**{word}:** Recall this\nCalculate.\na) First.\nb) Second.\n**{key_word} b):** number 3\n"
+    keys, labels, issues = parse_pack(pack, language, 6)
+    assert not issues and labels == {"6.1.2": "Recall this"}
+    assert label_for_ref(labels, "6.1.2 b)") == "Recall this"
+    statement = exercise_statement(pack, "6.1.2 b)", language, pack_key=keys["6.1.2 b)"])
+    assert statement and "Second" in statement and "Recall this" not in statement
+
+
+@pytest.mark.parametrize("line,code", [
+    ("## 6. Exercises\n**Review:** Hi\n", "pack.label_outside"),
+    ("## 6. Exercises\n#### 6.1.1\n**Review:** \n", "pack.label_length"),
+    ("## 6. Exercises\n#### 6.1.1\n**Key:** number 4\n**Review:** Late\n", "pack.label_position"),
+    ("## 6. Exercises\n#### 6.1.1\n**Review:** " + "x" * 61 + "\n", "pack.label_length"),
+    ("## 6. Exercises\n#### 6.1.1\n**Review:** One\n**Review:** Two\n", "pack.label_duplicate"),
+])
+def test_invalid_review_labels_and_removal(line, code):
+    from app.domain.answers.keys import drop_invalid_labels, parse_pack
+    _, _, issues = parse_pack(line, "en", 6)
+    assert code in [issue.code for issue in issues]
+    cleaned, count = drop_invalid_labels(line, "en", issues, 6)
+    assert count and "**Review:**" not in cleaned
+    assert not parse_pack(cleaned, "en", 6)[2]
