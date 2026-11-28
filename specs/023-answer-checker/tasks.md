@@ -1,8 +1,8 @@
 # Spec 023 — Answer checker: tasks (stage 023a)
 
-Plan for **stage 023a only** (requirements R1–R4, design §§3.1–3.15 parts marked 023a). Stages 023b
-(révision record, labels) and 023c (chat candidates) get their own plan after 023a ships
-(design §10). Branch: `feature/023-answer-checker` (already contains spec 021's code and the shared
+Plan for **stage 023a only** (requirements R1–R4, design §§3.1–3.15 parts marked 023a). Stage 023b
+(révision record, labels) is planned in `tasks-023b.md`; 023c (chat candidates) gets its own plan
+later (design §10). Branch: `feature/023-answer-checker` (already contains spec 021's code and the shared
 workflow). Status: **023a in progress — plan approved by the owner**.
 
 Rules for every phase:
