@@ -38,6 +38,12 @@ Meter, Kilometer, Länge.
 **Antwort:** B.
 **Schlüssel:** choice B of A B C
 
+#### 6.1.3
+
+a) Ein Weg ist 2100 m lang, ein zweiter 1640 m. Wie lang sind beide zusammen? Gib die Länge mit Einheit an.
+**Antwort a):** 3740 m.
+**Schlüssel a):** number 3740 m
+
 ## 7. Zu prüfende Punkte
 
 Keine.

@@ -425,3 +425,17 @@ def test_the_german_subject_prompts_write_the_nrw_notation() -> None:
     for form in ("0{,}45", "10 000", "]a; b[", "P(2 | −1,5)", "P(2 \\mid -1{,}5)", "12,5 %"):
         assert form in maths, form
     assert "Wenn das Material anders schreibt, folgst du dem Material." in maths
+
+
+@pytest.mark.parametrize("language", ["fr", "en", "nl", "de"])
+@pytest.mark.parametrize("subject", ["general", "languages", "mathematics", "sciences"])
+def test_authoring_templates_require_the_requested_unit(language, subject):
+    """Explicit and next-unit tasks retain the requested unit in the material key."""
+    from app.services.prompts import PromptLibrary
+    from app.config import get_settings
+
+    prompts = PromptLibrary(get_settings().prompts_dir)
+    marker = {"fr": "immédiatement supérieure", "en": "next larger", "nl": "naast grotere", "de": "nächstgrößeren"}[language]
+    for text in (prompts.authoring_pack(language), prompts.template(subject, language).text):
+        assert marker in text
+        assert "number 4 g form unit" in text

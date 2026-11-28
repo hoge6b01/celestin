@@ -40,6 +40,9 @@ modèle ci-dessous, sans rien y ajouter.
 
 Copie seulement les solutions présentes et attribuables avec certitude ; ne calcule jamais une clé. Conserve les références de page et de numéro dans les titres, relie les solutions en annexe à leur exercice et ne transforme jamais un ensemble de réponses non attribuées en clé ou en énoncé. Conserve les marques de figure et les mentions explicites de révision. Indique un arrondi ou une tolérance seulement si le matériel les précise ou marque la solution comme approximative ; « arrondis raisonnablement » ne suffit pas. Pour chaque sous-question ou partie nommée, écris une clé distincte dans la forme de la section 6 ; une tâche éventuelle est uniquement `solve <relation>` ou `eval <expression> at <variable> = <valeur>`.
 
+
+Si l'énoncé exige une unité précise, explicitement ou par « l'unité immédiatement supérieure » ou « inférieure », ajoute `form unit`. Exemple : pour 4000 mg dans l'unité immédiatement supérieure, si le matériel donne 4 g, écris `**Clé:** number 4 g form unit`.
+
 ## La réponse
 
 Réponds **uniquement** par le document, en Markdown, sans phrase d'introduction ni de

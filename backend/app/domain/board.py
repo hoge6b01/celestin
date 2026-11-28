@@ -200,7 +200,7 @@ class TaskArgs(_Model):
 
 
 class CheckSpec(_Model):
-    exercise: Annotated[str | None, Field(max_length=24), NOT_PROSE] = None
+    exercise: Annotated[str | None, Field(max_length=24, description="Numéro de l’exercice, éventuellement suivi d’un espace et de la partie, par exemple 6.1.2 b)."), NOT_PROSE] = None
     task: TaskArgs | None = None
 
 

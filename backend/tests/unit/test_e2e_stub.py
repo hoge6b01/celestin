@@ -17,9 +17,9 @@ def test_synthetic_chapter_has_both_keys_and_required_verdicts():
     directory = Path(__file__).parents[1] / "fixtures/chapters/e2e_checker"
     settings = Settings(_env_file=None)
     content = load_chapter_files(directory, "mathematics", PromptLibrary(settings.prompts_dir), language="de")
-    assert content.curriculum.sections[0].exercises == ["6.1.1", "6.1.2"]
+    assert content.curriculum.sections[0].exercises == ["6.1.1", "6.1.2", "6.1.3"]
     keys, issues = pack_keys(content.pack, "de", 6)
-    assert not issues and set(keys) == {"6.1.1", "6.1.2"}
+    assert not issues and set(keys) == {"6.1.1", "6.1.2", "6.1.3 a)"}
     assert [check(keys["6.1.1"].key, answer, "de").verdict
             for answer in ("374", "3740", "3740 m", "3,74 km")] == [
                 "incorrect", "unit_differs", "correct", "correct"]

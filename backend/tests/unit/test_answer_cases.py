@@ -190,3 +190,15 @@ def test_unreadable_has_a_generic_format_example_not_the_key(language):
     assert result.verdict == "unreadable" and result.expected
     assert "937" not in result.expected
     assert check(key, "1" * 1001, language).verdict == "undecided"
+
+
+@pytest.mark.parametrize("language", ["fr", "en", "nl", "de"])
+def test_required_material_unit_distinguishes_equivalent_unit(language):
+    from app.domain.answers.keys import pack_keys
+
+    labels = {"fr": "Clé", "en": "Key", "nl": "Sleutel", "de": "Schlüssel"}
+    pack = f"## 6. Exercises\n### 6.1\n#### 6.1.1\n4000 mg → g\n**{labels[language]}:** number 4 g form unit\n"
+    keys, issues = pack_keys(pack, language, 6)
+    assert not issues
+    assert check(keys["6.1.1"].key, "4000 mg", language).verdict == "form_differs"
+    assert check(keys["6.1.1"].key, "4 g", language).verdict == "correct"

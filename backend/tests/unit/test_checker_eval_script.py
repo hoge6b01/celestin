@@ -18,7 +18,7 @@ def module():
 
 
 def fake(after_wrong: str) -> FakeLLM:
-    card = {"kind": "exercise", "title": "Weg", "statement": "Aufgabe", "check": {"exercise": "6.1.1"}}
+    card = {"kind": "exercise", "title": "Weg", "statement": "Aufgabe", "check": {"exercise": "6.1.3 a)"}}
     return FakeLLM([
         [tool_call("start_section", {"section_id": "uebungen"}, "start"),
          tool_call("display_board", {"card": card}, "card"), Completed()],
@@ -33,11 +33,11 @@ async def test_probe_uses_real_turns_and_checker(monkeypatch):
     monkeypatch.setattr("app.providers.hub._role_client", lambda *a, **kw: llm)
     assert await module().run("not-a-real-key") == 0
     assert len(llm.calls) == 4
-    assert {"role": "user", "content": "Antwort zu 6.1.1: „374“ — Prüfer: falsch; Grundlage: Lösung im Material."} in llm.calls[2]["input"]
-    assert {"role": "user", "content": "Antwort zu 6.1.1: „3740 m“ — Prüfer: richtig; Grundlage: Lösung im Material."} in llm.calls[3]["input"]
+    assert {"role": "user", "content": "Antwort zu 6.1.3 a): „374“ — Prüfer: falsch; Grundlage: Lösung im Material."} in llm.calls[2]["input"]
+    assert {"role": "user", "content": "Antwort zu 6.1.3 a): „3740 m“ — Prüfer: richtig; Grundlage: Lösung im Material."} in llm.calls[3]["input"]
     learner = next(item["content"] for item in llm.calls[0]["input"] if item.get("role") == "user")
     assert learner == "Ich möchte eine Aufgabe üben."
-    assert "check.exercise" not in learner and "6.1.1" not in learner
+    assert "check.exercise" not in learner and "6.1.3" not in learner
 
 
 async def test_probe_fails_on_leak_before_correct_answer(monkeypatch):

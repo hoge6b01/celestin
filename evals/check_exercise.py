@@ -29,7 +29,7 @@ async def run(key: str) -> int:
     prompts = PromptLibrary(settings.prompts_dir)
     chapter = load_chapter_dir(ROOT / "backend/tests/fixtures/chapters/e2e_checker", "mathematics", prompts, language="de")
     section = chapter.curriculum.sections[0].model_copy(update={
-        "goal": "Längen addieren und Einheiten umrechnen.", "exercises": ["6.1.1"],
+        "goal": "Längen addieren und Einheiten umrechnen.", "exercises": ["6.1.3"],
         "count": 1, "done_when": "Eine Aufgabe bearbeitet.",
     })
     chapter = replace(chapter, curriculum=chapter.curriculum.model_copy(update={"sections": [section]}))

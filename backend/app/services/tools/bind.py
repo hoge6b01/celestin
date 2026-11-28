@@ -35,6 +35,23 @@ _REASONS = by_language(
         "key": "kein verwendbarer Schlüssel", "statement": "Aufgabe lässt sich nicht sicher abgrenzen", "choice": "Antwortmöglichkeiten passen nicht",
         "task": "Aufgabe ist nicht berechenbar"},
 )
+_AVAILABLE = by_language(
+    fr="Références de clés disponibles : {refs}.",
+    en="Available key references: {refs}.",
+    nl="Beschikbare sleutelverwijzingen: {refs}.",
+    de="Verfügbare Schlüsselreferenzen: {refs}.",
+)
+_NONE = by_language(fr="aucune", en="none", nl="geen", de="keine")
+
+
+def normalise_exercise_ref(reference: str) -> str:
+    """Canonicalise only the understood exercise-reference syntax, never infer a part."""
+    match = re.fullmatch(r"\s*§?\s*(\d+\.\d+\.\d+)\s*([a-z]\)(?:\s+[a-z])?)?\s*", reference, re.I)
+    if not match:
+        return reference.strip()
+    return match.group(1) + (" " + " ".join(match.group(2).split()) if match.group(2) else "")
+
+
 _REVIEW = by_language(
     fr="La solution du matériel doit être vérifiée. Accompagne sans porter de jugement.",
     en="The material's solution needs review. Guide without judging.",
@@ -59,19 +76,29 @@ def bind(card: ExerciseCard | CheckQuestionCard, ctx: TurnContext):
     plain = card.model_copy(update={"check": None})
     if not ctx.bind_checks:
         return plain, None
-    def unbound(reason: str):
-        log.info("exercise_unbound", extra={"user_id": ctx.user_id, "chapter_id": ctx.chapter_id,
-                                            "mode": ctx.mode, "reason": reason})
-        return plain, _UNBOUND[ctx.language].format(reason=_REASONS[ctx.language][reason])
+    def unbound(reason: str, refs=()):
+        fields = {"user_id": ctx.user_id, "chapter_id": ctx.chapter_id, "mode": ctx.mode, "reason": reason}
+        if reason == "key":
+            fields["exercise_ref"] = check.exercise
+        log.info("exercise_unbound", extra=fields)
+        output = _UNBOUND[ctx.language].format(reason=_REASONS[ctx.language][reason])
+        if reason == "key":
+            references = sorted(refs)
+            output += " " + _AVAILABLE[ctx.language].format(refs=", ".join(references) or _NONE[ctx.language])
+        return plain, output
 
     if not ctx.course_id or ctx.mode not in ("parcours", "revision"):
         return unbound("scope")
     if (check.exercise is None) == (check.task is None):
         return unbound("spec")
+    exercise_ref = normalise_exercise_ref(check.exercise) if check.exercise is not None else None
     if ctx.mode == "revision":
-        if check.exercise is not None:
+        if exercise_ref is not None:
+            available = {ref for chapter in ctx.scope.chapters for ref, key in chapter.keys.items() if key.status != "needs_review"}
+            if not any(exercise_ref in chapter.keys for chapter in ctx.scope.chapters):
+                return unbound("key", available)
             choices = [(chapter, section) for chapter in ctx.scope.chapters for section in chapter.curriculum.sections
-                       if check.exercise in chapter.keys and any(_covers(check.exercise, ref) for ref in section.exercises)]
+                       if exercise_ref in chapter.keys and any(_covers(exercise_ref, ref) for ref in section.exercises)]
         else:
             # A task names no chapter or section: only a single possible section is safe.
             choices = [(chapter, section) for chapter in ctx.scope.chapters for section in chapter.curriculum.sections]
@@ -85,10 +112,10 @@ def bind(card: ExerciseCard | CheckQuestionCard, ctx: TurnContext):
             return unbound("scope")
     bound_cls = BoundCheckQuestionCard if isinstance(card, CheckQuestionCard) else BoundExerciseCard
     if check.exercise is not None:
-        key = keys.get(check.exercise)
+        key = keys.get(exercise_ref)
         if key is None:
-            return unbound("key")
-        statement = exercise_statement(pack, check.exercise, ctx.language, pack_key=key)
+            return unbound("key", (ref for ref, value in keys.items() if value.status != "needs_review"))
+        statement = exercise_statement(pack, exercise_ref, ctx.language, pack_key=key)
         if statement is None:
             return unbound("statement")
         data = plain.model_dump(mode="json")
@@ -102,7 +129,7 @@ def bind(card: ExerciseCard | CheckQuestionCard, ctx: TurnContext):
             log.info("exercise_unbound", extra={"user_id": ctx.user_id, "chapter_id": chapter_id,
                                                 "mode": ctx.mode, "reason": "needs_review"})
             return bound_cls.model_validate({**data, "status": "needs_review"}), _REVIEW[ctx.language]
-        status, binding = key.status, {"exercise": check.exercise}
+        status, binding = key.status, {"exercise": exercise_ref}
     else:
         if isinstance(card, CheckQuestionCard):
             return unbound("choice")

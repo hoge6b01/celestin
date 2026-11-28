@@ -3587,7 +3587,7 @@ async def main(argv: list[str] | None = None) -> None:
         prompts = PromptLibrary(settings.prompts_dir)
         chapter = chapter_for(prompts, language)
         if dry_run:
-            print(f"Checker probe: synthetic exercise 6.1.1 ({language}); no model call.")
+            print(f"Checker probe: synthetic exercise 6.1.3 a) ({language}); no model call.")
             return
         config = ai_clients.resolve(settings)
         tutor = TutorService(llm=build_clients(settings, config).tutor, prompts=prompts, settings=settings)

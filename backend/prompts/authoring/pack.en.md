@@ -42,6 +42,9 @@ without adding anything to it.
 
 Copy only solutions present in the material and attributable with certainty; never calculate a key. Keep page and exercise references in headings, join appendix solutions to their exercise, and never turn an unordered answer pool into a key or statement. Preserve figure markers and explicit review labels. State rounding or tolerance only when the material specifies it or marks the solution approximate; “round sensibly” is insufficient. Give each subquestion or named part its own key in the section 6 form; an optional task is only `solve <relation>` or `eval <expression> at <variable> = <value>`.
 
+
+If the exercise requires a particular unit, explicitly or as the next larger or next smaller unit, add `form unit`. Example: for 4000 mg in the next larger unit, if the material gives 4 g, write `**Key:** number 4 g form unit`.
+
 ## The answer
 
 Answer **only** with the document, in Markdown, with no introductory or closing

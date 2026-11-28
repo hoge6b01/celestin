@@ -43,6 +43,9 @@ het onderstaande model, zonder er iets aan toe te voegen.
 
 Kopieer alleen oplossingen die in het materiaal staan en zeker aan een oefening toebehoren; bereken nooit een sleutel. Bewaar pagina- en oefeningsverwijzingen in de titels, verbind oplossingen in een bijlage met hun oefening en maak van een ongeordende antwoordlijst nooit een sleutel of opgave. Bewaar figuurmarkeringen en expliciete herhalingslabels. Noteer afronding of tolerantie alleen wanneer het materiaal die voorschrijft of de oplossing als benadering markeert; ‘rond zinvol af’ volstaat niet. Geef elke deelvraag of benoemd onderdeel een eigen sleutel volgens sectie 6; een facultatieve taak is alleen `solve <relatie>` of `eval <uitdrukking> at <variabele> = <waarde>`.
 
+
+Als de opgave een bepaalde eenheid vereist, expliciet of als de naast grotere of naast kleinere eenheid, voeg `form unit` toe. Voorbeeld: voor 4000 mg in de naast grotere eenheid, als het materiaal 4 g geeft, schrijf `**Sleutel:** number 4 g form unit`.
+
 ## Het antwoord
 
 Antwoord **alleen** met het document, in Markdown, zonder inleidende of afsluitende zin en

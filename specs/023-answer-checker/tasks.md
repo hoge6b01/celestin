@@ -352,3 +352,5 @@ Recorded here during implementation and reported to the owner at the end.
 - Phase 8 release checks: migration tests 25 passed, including fresh and 0014 upgrades and downgrade to 0014; full backend 6335 passed, 15 skipped; frontend typecheck, lint (30 existing warnings), and 1874 tests passed; Playwright 6/6; Docker image build and `docker/smoke.sh` passed. No unintended render pins changed. The owner's image walkthrough remains outstanding.
 - Phase 8 paid probes: the owner reported passing gpt-6.1-sol checker runs in fr/en/nl/de and `evals/check_exercise.py` on 27.11.2026; no further real-model probes (including `scripts/smoke.py` and drawing probes) or other provider/model runs were executed as part of phase 8.
 - The earlier phase 6b note that unbound legacy choice cards show an unavailable notice was superseded by follow-up 27367be: unbound selections remain neutral and show no checker notice.
+
+- Owner observation during the first pack repair: the four keys temporarily disappeared (4 → 0 → 4). Recorded as an observation; no change to the repair behavior is implied.

@@ -13,11 +13,17 @@ language (`Clé`, `Key`, `Sleutel`, `Schlüssel`); the grammar uses the same typ
 `number`, `expression`, `interval`, `set`, `point`, `word`, `choice` and `mapping`. For example,
 a synthetic German exercise may end with `**Schlüssel:** number 3740 m`. These lines are material
 solutions, not model guesses. Explicit rounding, tolerance and required forms can be represented
-when supported. A key can also carry a supported mathematical task for an independent calculation.
+when supported. If the exercise requires a specific unit, including the next larger or smaller
+unit, authoring records that requirement as `form unit`. A key can also carry a supported
+mathematical task for an independent calculation.
 The pack parser validates the grammar and reports key issues; authoring repairs invalid keys within
 its repair budget and removes unresolved invalid keys, recording a point to check. The editor
 rejects invalid keys. Keys are parsed into the curriculum cache by chapter and content version.
 The content view reports key status for its badges; the key is not sent as a card field.
+
+A refused unknown exercise reference returns only the available usable references to the tutor;
+the rejected reference is logged without a key value. The binder tolerates a leading `§` and
+missing or extra spacing before a subquestion, while preserving the canonical key reference.
 
 An independently computed result that agrees with a material key is marked `agrees`; a conflict
 is `needs_review`, cannot be submitted, and is shown with a review notice. A key does not make

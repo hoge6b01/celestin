@@ -207,3 +207,79 @@ def test_report_drops_legacy_and_server_owned_card_fields():
         "entries": [{"kind": "tool", "name": "display_board", "arguments": {"card": card}}]})
     kept = request.entries[0].arguments["card"]
     assert not {"correct_option_id", "feedback", "exercise_id", "status", "eligible", "reason"} & kept.keys()
+
+
+def _subquestion_context():
+    ctx = context()
+    ctx.pack += ("#### 6.1.3\nRechne um.\na) 4000 mg in g.\nb) 2000 mg in g.\n"
+                 "**Antwort a):** 4 g\n**Schlüssel a):** number 4 g form unit\n"
+                 "**Schlüssel b):** number 2 g form unit\n")
+    ctx.keys, issues = pack_keys(ctx.pack, "de", 6)
+    assert not issues
+    return ctx
+
+
+@pytest.mark.parametrize("reference", ["6.1.3 a)", "6.1.3a)", "6.1.3  a)", "§6.1.3a)", "§ 6.1.3   a)"])
+def test_subquestion_reference_is_normalised_before_binding(reference):
+    ctx = _subquestion_context()
+    result = show({"kind": "exercise", "title": "Umrechnen", "statement": "x",
+                   "check": {"exercise": reference}}, ctx)
+    assert result.card.exercise_id
+    assert ctx.presentations[0].binding == {"exercise": "6.1.3 a)"}
+    assert "4000 mg" in result.card.statement and "2000 mg" not in result.card.statement
+
+
+def test_key_refusal_lists_only_references_and_logs_rejected_ref(caplog):
+    ctx = _subquestion_context()
+    with caplog.at_level("INFO"):
+        result = show({"kind": "exercise", "title": "A", "statement": "PRIVATE",
+                       "check": {"exercise": "§6.9.9a)"}}, ctx)
+    assert "6.1.3 a)" in result.output and "6.1.3 b)" in result.output
+    assert "4 g" not in result.output and "2 g" not in result.output and "PRIVATE" not in result.output
+    record = next(r for r in caplog.records if r.message == "exercise_unbound")
+    assert record.reason == "key" and record.exercise_ref == "§6.9.9a)"
+    assert "4 g" not in repr(record.__dict__) and "PRIVATE" not in repr(record.__dict__)
+    fixed = show({"kind": "exercise", "title": "A", "statement": "PRIVATE",
+                  "check": {"exercise": "6.1.3a)"}}, ctx)
+    assert fixed.card.exercise_id and ctx.presentations[-1].binding == {"exercise": "6.1.3 a)"}
+
+
+def test_revision_normalises_subquestion_and_reports_available_refs():
+    from dataclasses import replace
+
+    original = _subquestion_context()
+    ctx = _revision_context(pool=True)
+    chapter = ctx.scope.chapters[0]
+    ctx.revision = replace(ctx.scope, chapters=(replace(chapter, pack=original.pack, keys=original.keys),))
+    card = {"kind": "exercise", "title": "A", "statement": "x", "check": {"exercise": "§6.1.3a)"}}
+    assert show(card, ctx).card.exercise_id
+    assert ctx.presentations[-1].binding == {"exercise": "6.1.3 a)"}
+    card["check"] = {"exercise": "6.9.9"}
+    result = show(card, ctx)
+    assert "6.1.3 a)" in result.output and "4 g" not in result.output
+
+
+async def test_tutor_can_correct_unknown_reference_in_same_turn():
+    from app.api.schemas.events import BoardSetEvent
+    from app.config import Settings
+    from app.providers.base import Completed, TextDelta
+    from app.services.prompts import PromptLibrary
+    from app.services.tutor_service import TutorService
+    from tests.conftest import tool_call
+    from tests.fixtures.fake_llm import FakeLLM
+
+    ctx = _subquestion_context()
+    original = {"kind": "exercise", "title": "A", "statement": "x", "check": {"exercise": "6.1.3"}}
+    corrected = {**original, "check": {"exercise": "6.1.3a)"}}
+    llm = FakeLLM([[tool_call("display_board", {"card": original}, "bad"), Completed()],
+                   [tool_call("display_board", {"card": corrected}, "fixed"), Completed()],
+                   [TextDelta("Versuche es."), Completed()]])
+    settings = Settings(_env_file=None)
+    tutor = TutorService(llm, PromptLibrary(settings.prompts_dir), settings)
+    events = [event async for event in tutor.run_turn([{"role": "user", "content": "Aufgabe"}], ctx)]
+    responses = [item for item in llm.calls[1]["input"] if item.get("type") == "function_call_output"]
+    assert responses and "6.1.3 a)" in responses[-1]["output"] and "6.1.3 b)" in responses[-1]["output"]
+    assert "4 g" not in responses[-1]["output"] and "2 g" not in responses[-1]["output"]
+    boards = [event.card for event in events if isinstance(event, BoardSetEvent)]
+    assert len(boards) == 2 and boards[-1].exercise_id
+    assert ctx.presentations[-1].binding == {"exercise": "6.1.3 a)"}

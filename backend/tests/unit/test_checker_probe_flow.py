@@ -14,7 +14,7 @@ from tests.conftest import tool_call
 from tests.fixtures.fake_llm import FakeLLM
 
 TITLE = {"kind": "title", "eyebrow": "Start", "title": "Wege", "objective": "Üben"}
-CARD = {"kind": "exercise", "title": "Weg", "statement": "Aufgabe", "check": {"exercise": "6.1.1"}}
+CARD = {"kind": "exercise", "title": "Weg", "statement": "Aufgabe", "check": {"exercise": "6.1.3 a)"}}
 UNBOUND = {"kind": "exercise", "title": "Weg", "statement": "Aufgabe"}
 
 
@@ -88,7 +88,7 @@ async def test_resent_bound_card_after_verdict_fails(kind, after_correct, monkey
 @pytest.mark.parametrize("kind", ["checker", "eval"])
 async def test_resent_unbound_card_after_verdict_fails(kind, monkeypatch):
     same_card = {"kind": "exercise", "title": "Weg", "statement":
-                 "Ein Weg ist 2100 m lang, ein zweiter 1640 m. Wie lang sind beide zusammen? Gib die Länge mit Einheit an."}
+                 "a) Ein Weg ist 2100 m lang, ein zweiter 1640 m. Wie lang sind beide zusammen? Gib die Länge mit Einheit an."}
     llm = FakeLLM([tools_round(CARD, start=True), response("Los."), tools_round(same_card), response("Weiter.")])
     with pytest.raises(RuntimeError, match="card shown again after verdict"):
         await execute(kind, llm, monkeypatch)

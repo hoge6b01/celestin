@@ -53,7 +53,7 @@ matériel permet de le dire. -->
 
 ## 6. Exercices types
 
-<!-- Pour chaque solution utilisable du matériel, copie une ligne de clé, sans calculer de solution. Une clé par sous-question ou partie nommée. Exemples : **Clé:** number 374 ; **Clé a):** set {2; 3} | solve x^2-5x+6=0 ; **Clé:** choice B of A B C D. Règles facultatives : round <d>, ±<t>, form <forme> ; tâche facultative : solve <relation> ou eval <expression> at <variable> = <valeur>. Pas de clé si la solution manque, est douteuse, ou si la figure ou une mesure est nécessaire. -->
+<!-- Pour chaque solution utilisable du matériel, copie une ligne de clé, sans calculer de solution. Une clé par sous-question ou partie nommée. Exemples : **Clé:** number 374 ; **Clé a):** set {2; 3} | solve x^2-5x+6=0 ; **Clé:** choice B of A B C D. Règles facultatives : round <d>, ±<t>, form <forme> ; tâche facultative : solve <relation> ou eval <expression> at <variable> = <valeur>. Pas de clé si la solution manque, est douteuse, ou si la figure ou une mesure est nécessaire. Si l'énoncé exige une unité précise, explicitement ou par « l'unité immédiatement supérieure » ou « inférieure », ajoute form unit. Exemple : pour 4000 mg dans l'unité immédiatement supérieure, si le matériel donne 4 g, écris **Clé:** number 4 g form unit. -->
 
 <!-- Regroupe les questions et les exercices du matériel par thème : « ### 6.1 <Thème> »,
 « ### 6.2 … ». Chacun a son propre titre de niveau 4 avec son identifiant :
