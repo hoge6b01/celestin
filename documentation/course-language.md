@@ -126,10 +126,14 @@ The `*_language` params of an issue hold codes and are named in the reader's lan
 ## The tool declarations
 
 `registry.declarations(mode, language)` and `realtime_declarations(mode, language)` are built once
-per pair. `TOOL_TEXT[language]` is an overlay of `{tool: {JSON pointer: text}}`, currently empty
-for all four languages, so tool descriptions fall back to French. This is a known pre-existing
-specs 011/021 issue: in the German checker probe the model said “Étape suivante”. It is planned for
-after 023. Checker binding outcomes and submission entries use the course language; checker board
+per pair. `TOOL_TEXT[language]` is an overlay of `{tool: {JSON pointer: text}}` applied on top of the
+declaration built from the code; it is empty for French, English and Dutch, so those declarations equal
+the French ones until a probe shows French leaking from the descriptions into a course's speech or
+cards. Then only the texts that leak are written there, with a test. German has one entry: a
+real-model run (28 November 2026) said « Étape suivante » in a German course, the button name the
+`propose_next_step` description gives, so that description is German and names « Nächster Schritt »;
+every other German declaration is the French one (`test_model_text_de.py`, spec 021).
+Checker binding outcomes and submission entries use the course language; checker board
 messages use the interface catalog. See [answer-checker.md](./answer-checker.md).
 
 ## The board

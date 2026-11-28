@@ -92,12 +92,23 @@ def test_registry_refusals_in_german() -> None:
         registry.execute("nope", "{}", ctx)
 
 
-def test_the_declarations_of_a_german_course_are_the_french_ones() -> None:
-    """Spec 021 R5: no overlay until the German probes say a description leaks."""
+def test_the_declarations_of_a_german_course_differ_only_by_the_next_step_description() -> None:
+    """Spec 021 R5: an overlay only for a description that leaked. A real-model run said
+    « Étape suivante » in a German course; that button name is the only German text."""
+    assert set(registry.TOOL_TEXT["de"]) == {"propose_next_step"}
     for mode in ("parcours", "discussion", "revision"):
-        assert registry.declarations(mode, "de") == registry.declarations(mode, "fr")  # type: ignore[arg-type]
-        assert registry.realtime_declarations(mode, "de") == registry.realtime_declarations(mode, "fr")  # type: ignore[arg-type]
-    assert registry.TOOL_TEXT["de"] == {}
+        for build in (registry.declarations, registry.realtime_declarations):
+            german, french = build(mode, "de"), build(mode, "fr")  # type: ignore[arg-type, operator]
+            assert [d["name"] for d in german] == [d["name"] for d in french]
+            for de, fr in zip(german, french, strict=True):
+                if de["name"] == "propose_next_step":
+                    assert {k: v for k, v in de.items() if k != "description"} == \
+                        {k: v for k, v in fr.items() if k != "description"}
+                    assert "„Nächster Schritt“" in de["description"]
+                else:
+                    assert de == fr
+    texts = json.dumps(registry.declarations("parcours", "de"), ensure_ascii=False)
+    assert "Étape suivante" not in texts
 
 
 def test_history_estimates_german_between_french_and_english() -> None:

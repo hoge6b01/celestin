@@ -348,7 +348,7 @@ Recorded here during implementation and reported to the owner at the end.
   coordinates); substituting the figure patterns would change that guard. The shared readers
   moved from `figures.py` without changing either tool's behaviour.
 
-- Known pre-existing issues: the opening starts twice on remount (b9fe14c); two concurrent first turns can produce `progress_save_failed` (UNIQUE progress, missing upsert protection in `progress.save`). Tool descriptions are French for every course language (`TOOL_TEXT` in `registry.py` is empty); in the German model run this led to “Étape suivante”. This belongs to specs 011/021 and will be fixed after 023.
+- Known pre-existing issues: the opening starts twice on remount (b9fe14c); two concurrent first turns can produce `progress_save_failed` (UNIQUE progress, missing upsert protection in `progress.save`). Tool descriptions were French for every course language; in the German model run this led to “Étape suivante”. Fixed in spec 021 (b79abf7, merged here): `TOOL_TEXT["de"]` gives `propose_next_step` a German description; English and Dutch are unmeasured.
 
 - Phase 7: checker probes bind a synthetic material exercise and replay wrong and correct submissions in all four languages. The verdict-in-prose metric was subsequently decided by the owner in decisions §14.3; inspect every post-submission turn manually. The owner reported five real-model runs completing successfully, but all five repeated the card and the English and Dutch tutor responses sometimes omitted the source; acceptance remained pending until the owner's accepted rerun recorded in 7.2.
 
