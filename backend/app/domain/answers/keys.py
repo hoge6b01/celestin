@@ -252,7 +252,6 @@ def _subref_exists(markdown: str, heading: str, suffix: str, language: CourseLan
     found = False
     named = len(target) == 1
     stop = _stop_line(language)
-    key_line = _key_line(language)
     for line in markdown.splitlines():
         if _FENCE.match(line):
             fenced = not fenced
@@ -267,10 +266,9 @@ def _subref_exists(markdown: str, heading: str, suffix: str, language: CourseLan
             continue
         if not active:
             continue
-        if key_line.match(line):
-            continue
         if stop.match(line):
-            break
+            selected = False
+            continue
         marker = _SUB.match(line)
         if marker:
             selected = marker.group(1).casefold() + ")" == target[0].casefold()
@@ -286,7 +284,6 @@ def _figure_refs(markdown: str, language: CourseLanguage) -> set[str]:
     refs: set[str] = set()
     current, in_statement, fenced = None, False, False
     stop = _stop_line(language)
-    key_line = _key_line(language)
     for line in markdown.splitlines():
         if _FENCE.match(line):
             fenced = not fenced
@@ -298,9 +295,12 @@ def _figure_refs(markdown: str, language: CourseLanguage) -> set[str]:
             continue
         if re.match(r"^#{1,4}\s", line):
             current, in_statement = None, False
-        if current and stop.match(line) and not key_line.match(line):
+        if current and stop.match(line):
             in_statement = False
-        if current and in_statement and not key_line.match(line) and (
+            continue
+        if current and _SUB.match(line):
+            in_statement = True
+        if current and in_statement and (
             _FIGURE.search(line) or re.search(MEASURE_WORDS[language], line, re.I)
         ):
             refs.add(current)
@@ -398,8 +398,12 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
                        *, pack_key: PackKey | None = None) -> str | None:
     parts = ref.split(maxsplit=1)
     ident = parts[0]
-    sub = parts[1] if len(parts) > 1 else None
-    active, fenced, cut_found, lines = False, False, False, []
+    sub = parts[1].split()[0] if len(parts) > 1 else None
+    active, fenced, cut_found = False, False, False
+    seen_sub, selected, found, in_statement, whole_open = False, False, False, True, True
+    stem: list[str] = []
+    chosen: list[str] = []
+    whole: list[str] = []
     stop = _stop_line(language)
     for line in markdown.splitlines():
         if _FENCE.match(line):
@@ -415,48 +419,47 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
         if heading and heading.group(1) == ident:
             active = True
             continue
-        if active:
-            if stop.match(line):
-                cut_found = True
-                break
-            lines.append(line)
-    if not active or not cut_found:
-        return None
-    statement = _plain_emphasis("\n".join(lines).strip())
-    lines = statement.splitlines()
-    if (not statement or _contains_label(statement, language) or _FIGURE.search(statement)
-            or re.search(MEASURE_WORDS[language], statement, re.I)):
-        return None
-    if pack_key is None:
-        parsed, issues = pack_keys(markdown, language)
-        found = parsed.get(ref)
-        if found and not any(issue.where == f"exercice {ref}" for issue in issues):
-            pack_key = found
-    choice_key = pack_key.key if pack_key and isinstance(pack_key.key, ChoiceKey) else None
-    if sub:
-        sub = sub.split()[0]  # named parts use the enclosing subquestion's statement
-        stem, chosen, collecting, found, seen_sub = [], [], False, False, False
-        for line in lines:
-            marker = _SUB.match(line)
-            if marker:
-                seen_sub = True
-                collecting = marker.group(1).casefold() + ")" == sub.casefold()
-                if collecting and found:
-                    return None
-                found = found or collecting
-            if collecting:
+        if not active:
+            continue
+        if stop.match(line):
+            cut_found, in_statement, whole_open = True, False, False
+            continue
+        marker = _SUB.match(line)
+        if marker:
+            seen_sub, in_statement = True, True
+            selected = sub is not None and marker.group(1).casefold() + ")" == sub.casefold()
+            if selected and found:
+                return None
+            found = found or selected
+        if whole_open:
+            whole.append(line)
+        if in_statement:
+            if selected:
                 chosen.append(line)
             elif not seen_sub:
                 stem.append(line)
+    if not active or not cut_found:
+        return None
+    if pack_key is None:
+        parsed, issues = pack_keys(markdown, language)
+        found_key = parsed.get(ref)
+        if found_key and not any(issue.where == f"exercice {ref}" for issue in issues):
+            pack_key = found_key
+    choice_key = pack_key.key if pack_key and isinstance(pack_key.key, ChoiceKey) else None
+    if sub:
         if not found:
             return None
-        statement = "\n".join(stem + chosen).strip()
+        statement = _plain_emphasis("\n".join(stem + chosen).strip())
     else:
-        if choice_key is None and any(_SUB.match(line) for line in lines):
-            return None  # a whole item with subquestions is not one unambiguous answer
+        if seen_sub and choice_key is None:
+            return None
+        statement = _plain_emphasis("\n".join(whole).strip())
+    if (not statement or _contains_label(statement, language) or _FIGURE.search(statement)
+            or re.search(MEASURE_WORDS[language], statement, re.I)):
+        return None
     if choice_key is not None and not choice_options_present(statement, choice_key):
         return None
-    return statement or None
+    return statement
 
 
 def drop_invalid_keys(markdown: str, language: CourseLanguage, issues: list, last_section: int,

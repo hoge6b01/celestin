@@ -35,7 +35,9 @@ solutions; it does not invent a missing answer or calculate one as a replacement
 `display_board` may receive `check.exercise`, an exact pack reference, or `check.task`, a supported
 compute/solve variant. `services/tools/bind.py` resolves the exercise in the current parcours section
 or unambiguous révision scope. For a material exercise it cuts the original statement from the pack
-without the solution or key; for a supported task it builds the statement and key deterministically.
+without the solution or key; interleaved per-part solutions stop only the current part, so the next
+part retains the shared introduction and its own statement. For a supported task it builds the
+statement and key deterministically.
 An opaque `exercise_id` and a pending presentation are created only for a usable binding. A missing
 key, ambiguous scope, unsupported task or incompatible choice remains unbound; `needs_review` has
 no submit ID. Model-provided `check` metadata and keys are not exposed as answers to the browser.
@@ -59,7 +61,8 @@ turn does not erase the stored result.
 
 The response includes `verdict` and `basis`: `material`, `computed`, or `both`. Verdicts include
 `correct`, `incorrect`, `unreadable`, `precision`, `unit_differs`, `form_differs`,
-`form_unchecked`, and `undecided`. An unreadable answer can carry an example of the expected form;
+`form_unchecked`, and `undecided`. A `form_differs` result with `reason: required_unit` gets a specific required-unit message; other
+form differences keep the generic form message. An unreadable answer can carry an example of the expected form;
 an unsupported or inconclusive comparison is `undecided`, not a guessed verdict. `needs_review` is
 a card status rather than a verdict. The board's localized result and source are authoritative.
 

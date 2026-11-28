@@ -149,7 +149,9 @@ export function VerdictLine({ submission }: { submission: CardSubmission }) {
       <p>
         {verdict === "correct" && basis === "material"
           ? m.answer_correct_material()
-          : VERDICT[verdict]()}
+          : verdict === "form_differs" && submission.reason === "required_unit"
+            ? m.answer_form_unit_differs()
+            : VERDICT[verdict]()}
       </p>
       {!(verdict === "correct" && basis === "material") && <p>{BASIS[basis]()}</p>}
       {expected && <p>{m.answer_expected({ example: expected })}</p>}

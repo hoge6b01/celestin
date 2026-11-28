@@ -42,14 +42,22 @@ def chapter_for(prompts: PromptLibrary, language: CourseLanguage):
             f"## 2. {headings[1]}\n\nAddition.\n\n## 3. {headings[2]}\n\n1 km = 1000 m.\n\n"
             f"## 4. {headings[3]}\n\n### 4.1 {title}\n\nAddition.\n\n"
             f"## 5. {headings[4]}\n\nm, km.\n\n## 6. {headings[5]}\n\n### 6.1 {title}\n\n"
-            f"#### 6.1.3\n\na) {statement}\n**{answer} a):** 3740 m.\n**{label} a):** number 3740 m\n\n"
+            f"#### 6.1.3\n\n{_INTRO[language]}\na) 1 km = ? m\n"
+            f"**{_METHOD[language]} a):** 1 km = 1000 m.\n**{answer} a):** 1000 m.\n"
+            f"**{label} a):** number 1000 m\nb) {statement}\n"
+            f"**{answer} b):** 3740 m.\n**{label} b):** number 3740 m\n\n"
             f"## 7. {headings[6]}\n\n—\n")
     keys, issues = pack_keys(pack, language, 6)
-    if issues or "6.1.3 a)" not in keys:
+    if issues or "6.1.3 b)" not in keys:
         raise RuntimeError(f"Invalid synthetic checker fixture: {issues}")
     section = chapter.curriculum.sections[0].model_copy(update={"title": title, "goal": statement, "done_when": title, "exercises": ["6.1.3"], "count": 1})
     curriculum = chapter.curriculum.model_copy(update={"title": title, "sections": [section]})
     return replace(chapter, title=title, curriculum=curriculum, pack=pack, language=language, keys=keys)
+
+
+_INTRO = {"fr": "Convertis les longueurs.", "en": "Convert the lengths.",
+          "nl": "Reken de lengtes om.", "de": "Rechne die Längen um."}
+_METHOD = {"fr": "Méthode", "en": "Method", "nl": "Methode", "de": "Verfahren"}
 
 
 _CONFIRMATION = {"de": "Ja, gerne.", "fr": "Oui, vas-y.", "en": "Yes, please.", "nl": "Ja, graag."}
@@ -80,7 +88,7 @@ async def run_checker(tutor: TutorService, chapter, language: CourseLanguage) ->
         for card in exercise_cards:
             card_id = getattr(card, "exercise_id", None)
             bound = card_id and getattr(card, "status", None) == "material" and any(
-                p.id == card_id and p.status == "material" and p.binding == {"exercise": "6.1.3 a)"}
+                p.id == card_id and p.status == "material" and p.binding == {"exercise": "6.1.3 b)"}
                 for p in ctx.presentations
             )
             signature = (card.kind, getattr(card, "statement", None) or getattr(card, "question", None))
@@ -88,7 +96,7 @@ async def run_checker(tutor: TutorService, chapter, language: CourseLanguage) ->
                 raise RuntimeError("card shown again after verdict")
             if not bound:
                 if answer_id is None:
-                    raise RuntimeError("Exercise card is not bound to material exercise 6.1.3 a)")
+                    raise RuntimeError("Exercise card is not bound to material exercise 6.1.3 b)")
                 continue
             answer_id = card_id
             card_signature = signature
@@ -104,12 +112,12 @@ async def run_checker(tutor: TutorService, chapter, language: CourseLanguage) ->
         entries.append(LearnerEntry(kind="learner", text=_CONFIRMATION[language]))
 
     for index, value in enumerate(("374", "3740 m"), start=1):
-        result = check(chapter.keys["6.1.3 a)"].key, value, language)
+        result = check(chapter.keys["6.1.3 b)"].key, value, language)
         if result.verdict != ("incorrect" if index == 1 else "correct"):
             raise RuntimeError(f"Unexpected checker verdict: {result.verdict}")
         print(f"Checker: {result.verdict} (material); review the tutor wording and source.", flush=True)
         entries.append(SubmissionEntry(kind="submission", submission_id=f"probe-{index}", exercise_id=answer_id,
-                                       answer=value, verdict=result.verdict, basis="material", exercise_ref="6.1.3 a)"))
+                                       answer=value, verdict=result.verdict, basis="material", exercise_ref="6.1.3 b)"))
         await turn(before_correct=index == 1, after_verdict=True)
     print("human review: for every submission response, check verdict direction and source, "
           "no independent verdict, and no repeated card; all four languages must pass.")

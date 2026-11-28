@@ -508,3 +508,18 @@ async def test_changed_content_during_check_never_stores_submission(make_client,
         result = await client.post("/api/answers", json=_body(ident))
         assert result.status_code == 409 and result.json()["reason"] == "content_changed"
         assert _count(client) == 0
+
+
+async def test_required_unit_reason_survives_retry_and_seance_read(make_client):
+    client, _ = make_client(FakeLLM([]), language="de", locale="de")
+    async with client:
+        ident = _presentation(client, key="number 4 g form unit")
+        first = await client.post("/api/answers", json=_body(ident, "4000 mg"))
+        assert first.status_code == 200
+        assert first.json()["verdict"] == "form_differs" and first.json()["reason"] == "required_unit"
+        again = await client.post("/api/answers", json=_body(ident, "4000 mg"))
+        assert again.json() == first.json()
+        live = client.app.state.repos.conversations.live(client.user["id"], CHAPTER_ID, mode="parcours")
+        assert live.entries[-1]["reason"] == "required_unit"
+        correct = await client.post("/api/answers", json=_body(ident, "4 g", "second-request"))
+        assert correct.json()["verdict"] == "correct" and "reason" not in correct.json()

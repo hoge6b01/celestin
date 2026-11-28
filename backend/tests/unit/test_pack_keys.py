@@ -269,3 +269,50 @@ def test_incomplete_or_ambiguous_choice_statement_is_unbindable(options):
 def test_non_choice_subquestions_still_block_a_whole_statement():
     pack = "## 6. Tasks\n### 6.1\n#### 6.1.1\nCalculate.\nA) 3\nB) 4\n**Key:** number 3\n"
     assert exercise_statement(pack, "6.1.1", "en") is None
+
+
+@pytest.mark.parametrize("language,label,answer,method", [
+    ("fr", "Clé", "Réponse", "Méthode"), ("en", "Key", "Answer", "Method"),
+    ("nl", "Sleutel", "Antwoord", "Methode"), ("de", "Schlüssel", "Antwort", "Verfahren"),
+])
+@pytest.mark.parametrize("interleaved", [False, True])
+def test_subquestions_keep_only_their_statement_and_bind(language, label, answer, method, interleaved):
+    from app.domain.progress import Progress
+    from app.services.tools import registry
+    from tests.fixtures.curricula import ctx_for
+    import json
+
+    header = "## 6. Exercises\n### 6.1 Topic\n#### 6.1.2\nShared introduction.\n"
+    first = "a) First question.\n"
+    second = "b) Second question.\n"
+    first_solution = f"**{method} a):** secret method A\nsecret continuation A\n**{answer} a):** secret answer A\n**{label} a):** number 7\n"
+    second_solution = f"**{method} b):** secret method B\nsecret continuation B\n**{answer} b):** secret answer B\n**{label} b):** number 4 g\n"
+    pack = header + (first + first_solution + second + second_solution if interleaved
+                     else first + second + first_solution + second_solution)
+    keys, issues = pack_keys(pack, language, 6)
+    assert not issues and set(keys) == {"6.1.2 a)", "6.1.2 b)"}
+    statement = exercise_statement(pack, "6.1.2 b)", language)
+    assert exercise_statement(pack, "6.1.2 a)", language) == "Shared introduction.\na) First question."
+    assert statement == "Shared introduction.\nb) Second question."
+    assert "secret" not in statement and "First question" not in statement
+    ctx = ctx_for()
+    ctx.language, ctx.mode, ctx.chapter_id, ctx.course_id = language, "parcours", "a" * 32, "b" * 32
+    ctx.progress, ctx.presentation_section, ctx.pack, ctx.keys = Progress(active="exos"), "exos", pack, keys
+    result = registry.execute("display_board", json.dumps({"card": {"kind": "exercise", "title": "T", "statement": "x",
+                              "check": {"exercise": "6.1.2 b)"}}}), ctx)
+    assert result.card.exercise_id and result.card.statement == statement
+    assert ctx.presentations[-1].binding == {"exercise": "6.1.2 b)"}
+
+
+@pytest.mark.parametrize("language,label,answer,method", [
+    ("fr", "Clé", "Réponse", "Méthode"), ("en", "Key", "Answer", "Method"),
+    ("nl", "Sleutel", "Antwoord", "Methode"), ("de", "Schlüssel", "Antwort", "Verfahren"),
+])
+def test_figure_scan_resumes_at_next_part_but_ignores_previous_solution(language, label, answer, method):
+    prefix = (f"## 6. Exercises\n### 6.1 Topic\n#### 6.1.2\nShared.\na) First.\n"
+              f"**{method} a):** [[figure: solution only]]\n**{answer} a):** 7\n**{label} a):** number 7\n")
+    suffix = f"\n**{answer} b):** 4\n**{label} b):** number 4\n"
+    keys, issues = pack_keys(prefix + "b) Second." + suffix, language, 6)
+    assert not issues and "6.1.2 b)" in keys
+    keys, issues = pack_keys(prefix + "b) [[figure: required]]" + suffix, language, 6)
+    assert "6.1.2 b)" not in keys and any(issue.code == "pack.key_figure" for issue in issues)

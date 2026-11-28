@@ -11,20 +11,20 @@ from tests.fixtures.fake_llm import FakeLLM
 
 
 @pytest.mark.parametrize(("language", "wrong", "correct"), [
-    ("fr", "Réponse à 6.1.3 a) : « 374 » — Vérificateur : incorrect ; source : solution du matériel.",
-     "Réponse à 6.1.3 a) : « 3740 m » — Vérificateur : correct ; source : solution du matériel."),
-    ("en", "Answer to 6.1.3 a): “374” — Checker: incorrect; basis: material solution.",
-     "Answer to 6.1.3 a): “3740 m” — Checker: correct; basis: material solution."),
-    ("nl", "Antwoord bij 6.1.3 a): ‘374’ — Controle: onjuist; bron: oplossing in het materiaal.",
-     "Antwoord bij 6.1.3 a): ‘3740 m’ — Controle: juist; bron: oplossing in het materiaal."),
-    ("de", "Antwort zu 6.1.3 a): „374“ — Prüfer: falsch; Grundlage: Lösung im Material.",
-     "Antwort zu 6.1.3 a): „3740 m“ — Prüfer: richtig; Grundlage: Lösung im Material."),
+    ("fr", "Réponse à 6.1.3 b) : « 374 » — Vérificateur : incorrect ; source : solution du matériel.",
+     "Réponse à 6.1.3 b) : « 3740 m » — Vérificateur : correct ; source : solution du matériel."),
+    ("en", "Answer to 6.1.3 b): “374” — Checker: incorrect; basis: material solution.",
+     "Answer to 6.1.3 b): “3740 m” — Checker: correct; basis: material solution."),
+    ("nl", "Antwoord bij 6.1.3 b): ‘374’ — Controle: onjuist; bron: oplossing in het materiaal.",
+     "Antwoord bij 6.1.3 b): ‘3740 m’ — Controle: juist; bron: oplossing in het materiaal."),
+    ("de", "Antwort zu 6.1.3 b): „374“ — Prüfer: falsch; Grundlage: Lösung im Material.",
+     "Antwort zu 6.1.3 b): „3740 m“ — Prüfer: richtig; Grundlage: Lösung im Material."),
 ])
 async def test_checker_probe_binds_and_feeds_real_submissions(language, wrong, correct):
     settings = Settings(_env_file=None)
     prompts = PromptLibrary(settings.prompts_dir)
     chapter = chapter_for(prompts, language)
-    card = {"kind": "exercise", "title": "Path", "statement": "Question", "check": {"exercise": "6.1.3 a)"}}
+    card = {"kind": "exercise", "title": "Path", "statement": "Question", "check": {"exercise": "6.1.3 b)"}}
     llm = FakeLLM([
         [tool_call("start_section", {"section_id": "uebungen"}, "start"),
          tool_call("display_board", {"card": card}, "board"), Completed()],
@@ -46,7 +46,7 @@ async def test_checker_probe_detects_solution_leak():
     settings = Settings(_env_file=None)
     prompts = PromptLibrary(settings.prompts_dir)
     chapter = chapter_for(prompts, "de")
-    card = {"kind": "exercise", "title": "Weg", "statement": "Aufgabe", "check": {"exercise": "6.1.3 a)"}}
+    card = {"kind": "exercise", "title": "Weg", "statement": "Aufgabe", "check": {"exercise": "6.1.3 b)"}}
     llm = FakeLLM([
         [tool_call("start_section", {"section_id": "uebungen"}, "start"),
          tool_call("display_board", {"card": card}, "board"), Completed()],
@@ -62,7 +62,7 @@ async def test_checker_flag_runs_with_fake(monkeypatch, capsys):
     from scripts import probe
 
     settings = Settings(_env_file=None)
-    card = {"kind": "exercise", "title": "Path", "statement": "Question", "check": {"exercise": "6.1.3 a)"}}
+    card = {"kind": "exercise", "title": "Path", "statement": "Question", "check": {"exercise": "6.1.3 b)"}}
     llm = FakeLLM([
         [tool_call("start_section", {"section_id": "uebungen"}, "start"),
          tool_call("display_board", {"card": card}, "board"), Completed()],

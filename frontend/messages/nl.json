@@ -957,6 +957,7 @@
   "answer_precision": "De waarde klopt; controleer de gevraagde nauwkeurigheid.",
   "answer_unit_differs": "Controleer de eenheid.",
   "answer_form_differs": "De waarde klopt; controleer de gevraagde vorm.",
+  "answer_form_unit_differs": "De waarde klopt; geef ze in de gevraagde eenheid.",
   "answer_form_unchecked": "De waarde klopt; de vorm kon niet worden gecontroleerd.",
   "answer_undecided": "Het antwoord kon niet met zekerheid worden beoordeeld.",
   "answer_basis_material": "Bron: oplossing in het lesmateriaal.",

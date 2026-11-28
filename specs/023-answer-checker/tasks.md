@@ -353,4 +353,4 @@ Recorded here during implementation and reported to the owner at the end.
 - Phase 8 paid probes: the owner reported passing gpt-6.1-sol checker runs in fr/en/nl/de and `evals/check_exercise.py` on 27.11.2026; no further real-model probes (including `scripts/smoke.py` and drawing probes) or other provider/model runs were executed as part of phase 8.
 - The earlier phase 6b note that unbound legacy choice cards show an unavailable notice was superseded by follow-up 27367be: unbound selections remain neutral and show no checker notice.
 
-- Owner observation during the first pack repair: the four keys temporarily disappeared (4 → 0 → 4). Recorded as an observation; no change to the repair behavior is implied.
+- Owner observation during pack repair: the four keys temporarily disappeared (4 → 0 → 4); this pattern has been observed twice. Recorded as an observation; no change to the repair behavior is implied.

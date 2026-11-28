@@ -957,6 +957,7 @@
   "answer_precision": "Der Wert stimmt; prüfe die geforderte Genauigkeit.",
   "answer_unit_differs": "Prüfe die Einheit.",
   "answer_form_differs": "Der Wert stimmt; prüfe die geforderte Form.",
+  "answer_form_unit_differs": "Der Wert stimmt; gib ihn in der verlangten Einheit an.",
   "answer_form_unchecked": "Der Wert stimmt; die Form konnte nicht geprüft werden.",
   "answer_undecided": "Die Antwort konnte nicht sicher beurteilt werden.",
   "answer_basis_material": "Grundlage: Lösung im Material.",

@@ -40,9 +40,15 @@ Meter, Kilometer, Länge.
 
 #### 6.1.3
 
-a) Ein Weg ist 2100 m lang, ein zweiter 1640 m. Wie lang sind beide zusammen? Gib die Länge mit Einheit an.
-**Antwort a):** 3740 m.
-**Schlüssel a):** number 3740 m
+Rechne die Längen um.
+a) Wie viele Meter sind 1 km?
+**Verfahren a):** 1 km entspricht 1000 m.
+**Antwort a):** 1000 m.
+**Schlüssel a):** number 1000 m
+b) Ein Weg ist 2100 m lang, ein zweiter 1640 m. Wie lang sind beide zusammen? Gib die Länge mit Einheit an.
+**Verfahren b):** Addiere die beiden Längen.
+**Antwort b):** 3740 m.
+**Schlüssel b):** number 3740 m
 
 ## 7. Zu prüfende Punkte
 

@@ -308,3 +308,33 @@ describe("submission transport", () => {
     expect(transport).not.toHaveBeenCalled();
   });
 });
+
+it.each([
+  ["fr", "La valeur est correcte ; donne-la dans l'unité demandée."],
+  ["en", "The value is correct; give it in the required unit."],
+  ["nl", "De waarde klopt; geef ze in de gevraagde eenheid."],
+  ["de", "Der Wert stimmt; gib ihn in der verlangten Einheit an."],
+] as const)("shows the required-unit verdict in %s", async (language, message) => {
+  await withLocale(language, () => {
+    const { rerender } = render(
+      <VerdictLine submission={{ ...result, verdict: "form_differs", reason: "required_unit" }} />,
+    );
+    expect(screen.getByRole("status").textContent).toContain(message);
+    rerender(<VerdictLine submission={{ ...result, verdict: "form_differs", reason: null }} />);
+    expect(screen.getByRole("status").textContent).not.toContain(message);
+  });
+});
+
+it("restores the required-unit message from a stored submission", async () => {
+  await withLocale("de", () => {
+    const restored = sessionFromEntries([
+      show(exercise("one", true)),
+      { kind: "submission", ...result, verdict: "form_differs", reason: "required_unit" },
+    ]);
+    expect(restored.board).not.toBeNull();
+    render(<CardView card={restored.board!} />);
+    expect(screen.getByRole("status").textContent).toContain(
+      "Der Wert stimmt; gib ihn in der verlangten Einheit an.",
+    );
+  });
+});

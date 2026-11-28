@@ -130,7 +130,7 @@ def _number(key: NumberKey, answer: str, language: CourseLanguage, basis: Basis)
     if missing_unit:
         return result("unit_differs")
     if key.form and not _form_ok(key.form, read.form_text or actual.written, actual.unit, expected.unit):
-        return result("form_differs")
+        return result("form_differs", "required_unit" if key.form == "unit" else None)
     return result("correct")
 
 
