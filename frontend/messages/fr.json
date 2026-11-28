@@ -957,7 +957,7 @@
   "answer_precision": "La valeur est correcte ; vérifie la précision demandée.",
   "answer_unit_differs": "Vérifie l’unité.",
   "answer_form_differs": "La valeur est correcte ; vérifie la forme demandée.",
-  "answer_form_unit_differs": "La valeur est correcte ; donne-la dans l'unité demandée.",
+  "answer_form_unit_differs": "La valeur est correcte ; donne-la dans l’unité demandée.",
   "answer_form_unchecked": "La valeur est correcte ; la forme n’a pas pu être vérifiée.",
   "answer_undecided": "La réponse n’a pas pu être jugée avec certitude.",
   "answer_basis_material": "Source : solution du cours.",

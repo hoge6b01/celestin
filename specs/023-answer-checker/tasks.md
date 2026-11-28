@@ -203,9 +203,14 @@ unit test. The owner reviews all four paid real-model runs against the criteria 
 
 ## Phase 8 — Documentation and release check
 
-**Goal:** the documentation is true and the status honest. **Verify:** the owner runs the
-Docker image, prepares a chapter from textbook material with solutions, answers a keyed exercise
-and a variant in the card, and sees verdicts with their source.
+**Goal:** the documentation is true and the status honest. **Verify:** on 28.11.2026 the owner
+ran the image on a copy of the owner's data with four pages of real textbook material and
+`gpt-6.1-sol`. The run found the reference-format, required-unit and interleaved-subquestion
+issues, since fixed. The owner then verified binding, `incorrect`, `form_differs` with the
+required-unit message, and `correct`, each with the material source; reload and the notebook were
+also checked. A computed source was not demonstrated with real material: unit conversions are
+not a computable variant in 023a and are a candidate for later. The model sometimes repeated the
+same exercise when cards were unbound.
 
 - [x] 8.1 `documentation/answer-checker.md` (new) + `documentation/index.md`; update
   `documentation/chapters.md`, `authoring.md`, `tutor-turn-pipeline.md`, `seances.md`,
@@ -349,7 +354,7 @@ Recorded here during implementation and reported to the owner at the end.
 
 - Phase 7 follow-up: removing submission entries from the model input made all four language probe tests and the eval test fail; omitting only the correct submission also made all five fail. Both mutations were reverted. The owner subsequently accepted the model runs as recorded in 7.2.
 
-- Phase 8 release checks: migration tests 25 passed, including fresh and 0014 upgrades and downgrade to 0014; full backend 6335 passed, 15 skipped; frontend typecheck, lint (30 existing warnings), and 1874 tests passed; Playwright 6/6; Docker image build and `docker/smoke.sh` passed. No unintended render pins changed. The owner's image walkthrough remains outstanding.
+- Phase 8 release checks: migration tests 25 passed, including fresh and 0014 upgrades and downgrade to 0014; full backend 6335 passed, 15 skipped; frontend typecheck, lint (30 existing warnings), and 1874 tests passed; Playwright 6/6; Docker image build and `docker/smoke.sh` passed. No unintended render pins changed. The owner's subsequent image walkthrough is recorded in the phase 8 verification above.
 - Phase 8 paid probes: the owner reported passing gpt-6.1-sol checker runs in fr/en/nl/de and `evals/check_exercise.py` on 27.11.2026; no further real-model probes (including `scripts/smoke.py` and drawing probes) or other provider/model runs were executed as part of phase 8.
 - The earlier phase 6b note that unbound legacy choice cards show an unavailable notice was superseded by follow-up 27367be: unbound selections remain neutral and show no checker notice.
 

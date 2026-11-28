@@ -59,6 +59,35 @@ async function answer(page: Page, value: string, verdict: string) {
   await expect(page.getByPlaceholder("Schreib Célestin…")).toBeEnabled();
 }
 
+async function expectVerdictContrast(page: Page, verdict: string) {
+  for (const dark of [false, true]) {
+    await page.evaluate(
+      (enabled) => document.documentElement.classList.toggle("dark", enabled),
+      dark,
+    );
+    const contrast = await page.getByText(verdict, { exact: true }).evaluate((element) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext("2d")!;
+      const luminance = (color: string) => {
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+        const rgb = context.getImageData(0, 0, 1, 1).data;
+        const linear = Array.from(rgb.slice(0, 3), (value) => {
+          const c = value / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!;
+      };
+      const foreground = luminance(getComputedStyle(element).color);
+      const background = luminance(getComputedStyle(element.closest("article")!).backgroundColor);
+      return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+    });
+    expect(contrast).toBeGreaterThanOrEqual(4.5);
+  }
+  await page.evaluate(() => document.documentElement.classList.remove("dark"));
+}
+
 test("Zahlenurteile, Reload und Heft", async ({ page }) => {
   const account = await login(page);
   const turn = page.waitForResponse((response) => response.url().endsWith("/api/chat"));
@@ -71,10 +100,12 @@ test("Zahlenurteile, Reload und Heft", async ({ page }) => {
   await expect(page.getByText(/Ein Weg ist 2100 m/)).toBeVisible();
   expect(await page.locator("body").innerText()).not.toContain("**");
   await answer(page, "374", "Die Antwort stimmt nicht.");
+  await expectVerdictContrast(page, "Die Antwort stimmt nicht.");
   await expect(page.getByText("Grundlage: Lösung im Material.")).toBeVisible();
   await answer(page, "3740", "Prüfe die Einheit.");
   await expect(page.getByText("Grundlage: Lösung im Material.")).toBeVisible();
   await answer(page, "3740 m", "Stimmt mit der Lösung in deinem Material überein.");
+  await expectVerdictContrast(page, "Stimmt mit der Lösung in deinem Material überein.");
   await answer(page, "3,74 km", "Stimmt mit der Lösung in deinem Material überein.");
   await page.reload();
   await expect(page.getByLabel("Deine Antwort")).toHaveValue("3,74 km");

@@ -310,7 +310,7 @@ describe("submission transport", () => {
 });
 
 it.each([
-  ["fr", "La valeur est correcte ; donne-la dans l'unité demandée."],
+  ["fr", "La valeur est correcte ; donne-la dans l’unité demandée."],
   ["en", "The value is correct; give it in the required unit."],
   ["nl", "De waarde klopt; geef ze in de gevraagde eenheid."],
   ["de", "Der Wert stimmt; gib ihn in der verlangten Einheit an."],
@@ -337,4 +337,31 @@ it("restores the required-unit message from a stored submission", async () => {
       "Der Wert stimmt; gib ihn in der verlangten Einheit an.",
     );
   });
+});
+
+it("colours correct and incorrect verdicts with decorative symbols, leaving others neutral", () => {
+  const { rerender } = render(<VerdictLine submission={result} />);
+  const status = screen.getByRole("status");
+  const line = () => status.querySelector("p")!;
+  expect(line().className).toContain("var(--success)");
+  expect(line().querySelector('[aria-hidden="true"]')?.textContent).toBe("✓");
+  expect(line().lastChild?.textContent).toBe("Correspond à la solution dans ton cours.");
+
+  rerender(<VerdictLine submission={{ ...result, verdict: "incorrect" }} />);
+  expect(line().className).toContain("var(--destructive)");
+  expect(line().querySelector('[aria-hidden="true"]')?.textContent).toBe("✗");
+  expect(line().lastChild?.textContent).toBe("La réponse est incorrecte.");
+
+  for (const verdict of [
+    "unreadable",
+    "precision",
+    "unit_differs",
+    "form_differs",
+    "form_unchecked",
+    "undecided",
+  ] as const) {
+    rerender(<VerdictLine submission={{ ...result, verdict }} />);
+    expect(line().className).not.toMatch(/success|destructive/);
+    expect(line().querySelector('[aria-hidden="true"]')).toBeNull();
+  }
 });

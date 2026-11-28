@@ -146,12 +146,31 @@ export function VerdictLine({ submission }: { submission: CardSubmission }) {
   const { verdict, basis, expected } = submission;
   return (
     <div lang={getLocale()} role="status" className="space-y-1 text-sm">
-      <p>
-        {verdict === "correct" && basis === "material"
-          ? m.answer_correct_material()
-          : verdict === "form_differs" && submission.reason === "required_unit"
-            ? m.answer_form_unit_differs()
-            : VERDICT[verdict]()}
+      <p
+        className={cn(
+          verdict === "correct" &&
+            "text-[color:color-mix(in_oklab,var(--success)_60%,var(--board-foreground))]",
+          verdict === "incorrect" &&
+            "text-[color:color-mix(in_oklab,var(--destructive)_60%,var(--board-foreground))]",
+        )}
+      >
+        {verdict === "correct" && (
+          <span aria-hidden="true" className="mr-1">
+            ✓
+          </span>
+        )}
+        {verdict === "incorrect" && (
+          <span aria-hidden="true" className="mr-1">
+            ✗
+          </span>
+        )}
+        <span>
+          {verdict === "correct" && basis === "material"
+            ? m.answer_correct_material()
+            : verdict === "form_differs" && submission.reason === "required_unit"
+              ? m.answer_form_unit_differs()
+              : VERDICT[verdict]()}
+        </span>
       </p>
       {!(verdict === "correct" && basis === "material") && <p>{BASIS[basis]()}</p>}
       {expected && <p>{m.answer_expected({ example: expected })}</p>}
