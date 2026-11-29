@@ -338,7 +338,8 @@ Before spec 023a, checked in a browser against the real model on 15 November 202
 ## Checked exercises and review labels (spec 023b)
 
 The Bilan shows the latest checked result per exercise and section, with its source and date,
-separately from self-assessment. Explicit review exercises form their own group; students can mark,
+separately from self-assessment. Variant task text is quoted using the interface language's
+quotation marks. Explicit review exercises form their own group; students can mark,
 unmark or restore the material label for an entire pack exercise. Part references share the
 exercise's correction, and variants cannot be labelled. After submission or correction the page
 refetches the record. The next révision's state includes at most five latest results per section;

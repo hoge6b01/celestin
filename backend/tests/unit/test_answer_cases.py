@@ -43,6 +43,7 @@ SPECIAL_KEYS = {
     "linear_expression": ExpressionKey(parse_rational("2x+2", "de"), "x"),
     "rounded_root": NumberKey(Quantity(Surd(F(0), F(1), 2), 2, None, "√2"), Rule("round", round=2)),
     "integer": NumberKey(Quantity(F(374), 0, None, "374")),
+    "computed_3750": NumberKey(Quantity(F(3750), 0, None, "3750")),
     "grouped": NumberKey(Quantity(F(12500), 0, None, "12500")),
     "negative": NumberKey(Quantity(F(-2), 0, None, "-2")),
     "tworoot": NumberKey(Quantity(Surd(F(0), F(2), 2), 0, None, "2√2")),
@@ -202,3 +203,12 @@ def test_required_material_unit_distinguishes_equivalent_unit(language):
     assert not issues
     assert check(keys["6.1.1"].key, "4000 mg", language).verdict == "form_differs"
     assert check(keys["6.1.1"].key, "4 g", language).verdict == "correct"
+
+
+@pytest.mark.parametrize("language", ["fr", "en", "nl", "de"])
+def test_extra_unit_preserves_precision_and_inconclusive_verdicts(language):
+    decimal = "3.8 m" if language == "en" else "3,8 m"
+    rounded = NumberKey(Quantity(F(384, 100), 2, None, "3.84"), Rule("round", round=2))
+    assert check(rounded, decimal, language).verdict == "precision"
+    unconfigured = NumberKey(Quantity(F(2), 0, None, "2"), Rule("round"))
+    assert check(unconfigured, "2 m", language).verdict == "undecided"

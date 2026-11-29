@@ -971,5 +971,6 @@
   "revision_unmark_review": "Remove review mark",
   "revision_reset_review": "As in the material",
   "revision_label_failed": "Could not change this label.",
-  "revision_exercise_ref": "Exercise {ref}"
+  "revision_exercise_ref": "Exercise {ref}",
+  "revision_variant_quoted": "“{text}”"
 }

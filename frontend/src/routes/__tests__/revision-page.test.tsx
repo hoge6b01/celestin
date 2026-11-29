@@ -694,7 +694,7 @@ it("shows checked and review exercises and lets the learner change a label", asy
   expect(within(sheet).getByText("Exercices de rappel")).toBeTruthy();
   expect(within(sheet).getAllByText("✓")[0]?.parentElement?.className).toContain("--success");
   expect(within(sheet).getByText("✗").parentElement?.className).toContain("--destructive");
-  expect(within(sheet).getByText("Calcule 2x")).toBeTruthy();
+  expect(within(sheet).getByText("« Calcule 2x »")).toBeTruthy();
   const mark = within(sheet).getAllByRole("button", {
     name: "Marquer comme rappel: Exercice 6.1.2",
   });

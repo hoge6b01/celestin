@@ -571,3 +571,16 @@ async def test_revision_checked_view_and_review_label_endpoint(make_client):
         foreign_chapter = repos.chapters.create(foreign_course.id, "source", max_chapters=40)
         assert (await client.put(f"{url}/labels", json={**payload, "chapter_id": foreign_chapter.id})).status_code == 404
         assert (await client.put(f"/api/courses/{foreign_course.id}/revision/labels", json=payload)).status_code == 404
+
+
+async def test_unitless_computed_answer_compares_value_before_extra_unit(make_client):
+    client, _ = make_client(FakeLLM([]), language="de")
+    async with client:
+        task = {"kind": "number", "solve": None, "evaluate": "3750", "at": "1", "variable": "x", "round": None}
+        binding = {"task": task, "kind": "number", "rule": {"mode": "exact", "round": None}}
+        ident = _presentation(client, status="computed", binding=binding)
+        wrong = await client.post("/api/answers", json=_body(ident, "1 m", "wrong"))
+        matching = await client.post("/api/answers", json=_body(ident, "3750 m", "matching"))
+        assert wrong.status_code == matching.status_code == 200
+        assert wrong.json()["verdict"] == "incorrect" and wrong.json()["basis"] == "computed"
+        assert matching.json()["verdict"] == "unit_differs" and matching.json()["basis"] == "computed"

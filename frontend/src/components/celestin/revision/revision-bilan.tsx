@@ -246,7 +246,9 @@ function CheckedRow({
   };
   return (
     <li className="py-1 text-xs">
-      <span lang={useCourseLanguage()}>{item.exercise_ref ?? item.task_text}</span>{" "}
+      <span lang={useCourseLanguage()}>
+        {item.exercise_ref ?? m.revision_variant_quoted({ text: item.task_text ?? "" })}
+      </span>{" "}
       <span
         className={cn(
           item.verdict === "correct" &&

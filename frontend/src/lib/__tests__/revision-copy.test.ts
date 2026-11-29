@@ -23,4 +23,14 @@ describe("revision Bilan introduction", () => {
       });
     },
   );
+  it.each([
+    ["fr", "« x + 1 »"],
+    ["en", "“x + 1”"],
+    ["nl", "“x + 1”"],
+    ["de", "„x + 1“"],
+  ] as const)("uses interface-language quotation in %s", async (language, expected) => {
+    await withLocale(language, () =>
+      expect(m.revision_variant_quoted({ text: "x + 1" })).toBe(expected),
+    );
+  });
 });

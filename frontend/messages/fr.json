@@ -971,5 +971,6 @@
   "revision_unmark_review": "Retirer le rappel",
   "revision_reset_review": "Comme dans le matériel",
   "revision_label_failed": "Impossible de modifier cette marque.",
-  "revision_exercise_ref": "Exercice {ref}"
+  "revision_exercise_ref": "Exercice {ref}",
+  "revision_variant_quoted": "« {text} »"
 }

@@ -83,6 +83,10 @@ or null to clear); part references normalize to the exercise number.
 
 ## Results and limits
 
+For a unitless key, an answer with an extra unit gets `unit_differs` only when its numeric value
+matches; a wrong value remains `incorrect`, while insufficient precision or inconclusive comparison
+keeps its own verdict.
+
 The response includes `verdict` and `basis`: `material`, `computed`, or `both`. Verdicts include
 `correct`, `incorrect`, `unreadable`, `precision`, `unit_differs`, `form_differs`,
 `form_unchecked`, and `undecided`. A `form_differs` result with `reason: required_unit` gets a specific required-unit message; other

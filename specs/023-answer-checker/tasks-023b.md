@@ -3,7 +3,7 @@
 Plan for **stage 023b only**: requirements R5 (révision record per exercise, review labels), design
 §3.16, D10, D19, and the révision binding deferred from 023a (`tasks.md`, Deviations, phase 4).
 023a is complete (`tasks.md`). 023c (chat candidates) gets its own plan later.
-Branch: `feature/023-answer-checker`. Status: **plan approved by the owner (28.11.2026), D20–D24 accepted; phases 0–5 approved by the owner; phase 6 checks complete, owner walkthrough pending**.
+Branch: `feature/023-answer-checker`. Status: **plan approved by the owner (28.11.2026), D20–D24 accepted; 023b abgeschlossen, Owner-Abnahme 29.11.2026**.
 
 Rules for every phase (as 023a):
 - Backend `cd backend && uv run pytest -q`, frontend `npm run typecheck && npm run lint && npm test`
@@ -172,15 +172,17 @@ keyboard activation. Tests ran outside the sandbox.
   labels, record, Bilan; `documentation/index.md` if a file is added. `specs/index.md`: 023b
   implemented.
 - [x] 6.2 Full suites, migration tests, Playwright, `docker build` + `docker/smoke.sh`.
-- [ ] 6.3 Owner walkthrough (real model, German course): révision over two chapters, one pack
-  exercise and one variant submitted, Rückblick shows both, one label corrected, the next
-  révision's opening mentions the checked exercises. The owner will perform this on an image built
-  by Claude; the technical test image below is not the walkthrough. Record the outcome here.
+- [x] 6.3 Owner walkthrough (29.11.2026): Claude, on the owner's behalf, tested image
+  `celestin:test-023b` at `2c58fc6` with `gpt-6.1-sol` and a German course with two
+  chapters sharing exercise numbers. All steps passed: 6.1.1 bound using chapter and returned
+  correct/material; a computed variant bound after two uncomputable attempts; the Bilan showed
+  both and material-labelled 6.1.3 b) under review; mark and « as in material » worked; the next
+  révision's opening named the checked exercises.
 
 Verification: backend suite 6456 passed, 15 skipped; migration tests 20 passed; frontend typecheck,
 lint (30 warnings) and 1885 tests passed; Playwright 7 passed. `docker build` of the local
 `celestin:023b-phase6` image succeeded and `docker/smoke.sh` passed on a free port after the default
-port 18080 was found occupied. No real-model walkthrough was run.
+port 18080 was found occupied. The owner-reported real-model walkthrough passed on 29.11.2026.
 
 ## Deviations
 
@@ -197,5 +199,16 @@ port 18080 was found occupied. No real-model walkthrough was run.
   state pins cover the newly specified quotation and grouping format.
 
 - Phase 6: the requested four-language Bilan introduction and exercise controls are recorded in
-  `decisions.md` §17; the French state pin changes for the requested spacing. Label validation now uses a versioned heading-only cache, without reparsing
-  keys; this replaces the phase-5 `index_pack` validation at the owner's request.
+  `decisions.md` §17; the French state pin changes for the requested spacing. Label validation
+  now uses a versioned heading-only cache, without reparsing keys; this replaces the phase-5 `index_pack` validation at the owner's request.
+
+- Owner walkthrough, 29.11.2026: subquestions requiring two answers (for example, a part asking
+  for two quantities with different units; Lambacher Schweizer, p. 28, example 1) cannot be
+  represented by the current key grammar. Authoring dropped four such keys as invalid. This is a
+  candidate for a later stage; it is not fixed in 023b.
+
+- After owner acceptance: a unit on an answer to a unitless key is reported as `unit_differs`
+  only after its numeric value matches; wrong values remain `incorrect`, and precision or
+  inconclusive outcomes are preserved. The Bilan quotes variant text in the interface language.
+  Verification: backend suite 6484 passed, 15 skipped, plus the new computed-variant API test;
+  frontend typecheck, lint (30 warnings) and 1889 tests passed; Playwright 7 passed.
