@@ -3,7 +3,7 @@
 Plan for **stage 023b only**: requirements R5 (révision record per exercise, review labels), design
 §3.16, D10, D19, and the révision binding deferred from 023a (`tasks.md`, Deviations, phase 4).
 023a is complete (`tasks.md`). 023c (chat candidates) gets its own plan later.
-Branch: `feature/023-answer-checker`. Status: **plan approved by the owner (28.11.2026), D20–D24 accepted; 023b abgeschlossen, Owner-Abnahme 29.11.2026**.
+Branch: `feature/023-answer-checker`. Status: **plan approved by the owner (28.11.2026), D20–D24 accepted; 023b complete, owner acceptance 29.11.2026**.
 
 Rules for every phase (as 023a):
 - Backend `cd backend && uv run pytest -q`, frontend `npm run typecheck && npm run lint && npm test`
