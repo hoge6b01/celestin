@@ -93,7 +93,7 @@ class DiscussionService:
         empty: Célestin speaks first, as in the parcours (R2.5).
         """
         stored = conversations.stored_entries(conversation)
-        added = conversations.opening(stored, message, EmptyTurnExpected)
+        added = conversations.opening(stored, message, EmptyTurnExpected, assign_id=False)
         return [*stored, *added], added
 
     def append(self, conversation: ConversationRecord, entries: list[Entry]) -> None:

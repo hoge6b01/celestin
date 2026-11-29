@@ -93,3 +93,12 @@ def test_the_stored_form_of_a_board_entry_is_what_it_always_was() -> None:
     assert stored_form(board) == {"kind": "tool", "name": "clear_board", "arguments": {}, "ok": True, "error": None}
     start = ToolEntry(kind="tool", name="start_section", arguments={"section_id": "s"}, review=False)
     assert stored_form(start)["review"] is False
+
+
+def test_report_cannot_supply_learner_id() -> None:
+    with pytest.raises(ValidationError):
+        SeanceReportRequest.model_validate({**IDS, "entries": [{"kind": "learner", "text": "x", "id": "forged"}]})
+
+
+def test_old_learner_entry_stays_unchanged() -> None:
+    assert stored_form(LearnerEntry(kind="learner", text="x")) == {"kind": "learner", "text": "x"}

@@ -36,7 +36,7 @@ from app.api.schemas.revision import (
     RevisionView,
     StartRevisionRequest,
 )
-from app.api.sse import turn_response
+from app.api.sse import StoredTurn, turn_response
 from app.api.turn_wait import after_turn_released
 from app.api.stored import stored_entry
 from app.db.repositories import ConversationRecord
@@ -181,14 +181,15 @@ async def revision_turn(
 
     conversation, ctx, added, items, lease = await after_turn_released(prepare)
 
-    async def store(produced: list[TurnEvent], _: TurnEnd) -> list[str]:
+    async def store(produced: list[TurnEvent], _: TurnEnd) -> StoredTurn:
         """One write, after the turn ended, with the turn's results: a provider failure or a disconnect never
         reaches here, so nothing half-finished is stored, and no result without its call (D6)."""
         entries = [*added, *entries_from_events(produced)]
         await run_in_threadpool(revisions.append, conversation, entries, tuple(ctx.presentations), lease)
         ids = [presentation.id for presentation in ctx.presentations]
         eligibility = await run_in_threadpool(repos.conversations.presentation_eligibility, user.id, ids)
-        return [ident for ident in ids if eligibility.get(ident, (False, None))[0]]
+        return StoredTurn([ident for ident in ids if eligibility.get(ident, (False, None))[0]],
+                          added[0].id if added else None)
 
     async def release() -> None:
         await run_in_threadpool(repos.conversations.release_turn, conversation.id, lease)

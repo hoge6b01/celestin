@@ -179,3 +179,25 @@ async def test_two_chapter_revision_binds_and_submits_the_selected_chapter(make_
         submission = await client.post("/api/answers", json={"exercise_id": board["exercise_id"],
             "answer": "3", "source": "card", "request_id": "two-chapter-test"})
         assert submission.status_code == 200 and submission.json()["verdict"] == "correct"
+
+
+async def test_parcours_message_id_is_stored_and_read(make_client):
+    client, _ = make_client(FakeLLM([[Completed()]]))
+    async with client:
+        response = await client.post("/api/chat", json={**LESSON, "message": "Hello"})
+        message_id = next(data for name, data in sse_frames(response.text) if name == "turn.stored")["message_id"]
+        assert len(message_id) == 32
+        entries = (await client.get(f"/api/courses/{COURSE_ID}/chapters/{CHAPTER_ID}/seance")).json()["seance"]["entries"]
+        assert next(e for e in entries if e["kind"] == "learner")["id"] == message_id
+
+
+async def test_revision_message_id_is_stored_and_read(make_client):
+    client, _ = make_client(FakeLLM([[Completed()]]))
+    async with client:
+        url = f"/api/courses/{COURSE_ID}/revision"
+        revision = (await client.post(url, json={"chapter_ids": [CHAPTER_ID]})).json()["revision"]
+        response = await client.post("/api/revision/turn", json={"course_id": COURSE_ID, "revision_id": revision["id"], "message": "Hello"})
+        message_id = next(data for name, data in sse_frames(response.text) if name == "turn.stored")["message_id"]
+        assert len(message_id) == 32
+        entries = (await client.get(url)).json()["revision"]["entries"]
+        assert next(e for e in entries if e["kind"] == "learner")["id"] == message_id

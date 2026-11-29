@@ -483,7 +483,7 @@ export type TutorEvent =
 /** The model-facing view of the conversation, kept by the session: what a spoken turn
  *  reports to the server (007 D1, 018). Markers and errors are presentation only. */
 export type HistoryEntry =
-  | { kind: "learner"; text: string }
+  | { kind: "learner"; text: string; id?: string | null }
   | { kind: "tutor"; text: string }
   | {
       kind: "tool";
@@ -506,6 +506,7 @@ export type HistoryEntry =
  *  rather than being rebuilt here. Only ok calls are returned. */
 export type StoredEntry = {
   kind: "learner" | "tutor" | "tool" | "submission";
+  id?: string | null;
   text?: string | null;
   name?: string | null;
   arguments?: Record<string, unknown> | null;

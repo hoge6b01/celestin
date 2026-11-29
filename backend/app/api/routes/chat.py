@@ -26,7 +26,7 @@ from app.api.deps import (
 )
 from app.api.schemas.chat import ChatRequest
 from app.api.schemas.events import TurnEnd, TurnEvent
-from app.api.sse import turn_response
+from app.api.sse import StoredTurn, turn_response
 from app.api.turn_wait import after_turn_released
 from app.services.conversations import entries_from_events
 
@@ -57,14 +57,15 @@ async def chat(
 
     ctx, turn, items, lease = await after_turn_released(prepare)
 
-    async def store(produced: list[TurnEvent], _: TurnEnd) -> list[str]:
+    async def store(produced: list[TurnEvent], _: TurnEnd) -> StoredTurn:
         """One write, after the turn ended (spec 018 D3). A provider failure, a
         disconnect or a stop never reaches here (D7)."""
         await run_in_threadpool(seances.store, turn, [*turn.added, *entries_from_events(produced)],
                                 tuple(ctx.presentations), lease)
         ids = [presentation.id for presentation in ctx.presentations]
         eligibility = await run_in_threadpool(repos.conversations.presentation_eligibility, user.id, ids)
-        return [ident for ident in ids if eligibility.get(ident, (False, None))[0]]
+        return StoredTurn([ident for ident in ids if eligibility.get(ident, (False, None))[0]],
+                          turn.added[0].id if turn.added else None)
 
     async def release() -> None:
         if turn.live_id is not None and lease is not None:

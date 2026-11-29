@@ -17,7 +17,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.api.schemas.chat import Entry, Id, Message, SubmissionEntry, ToolEntry, reported_problem
+from app.api.schemas.chat import Entry, Id, LearnerEntry, Message, SubmissionEntry, ToolEntry, reported_problem
 from app.domain.locale import DEFAULT_LOCALE, Locale
 from app.domain.marker import Marker
 
@@ -59,6 +59,8 @@ class StoredEntry(_Model):
                 marker=marker.render(locale) if marker is not None else None,
                 **(fields or {}),
             )
+        if isinstance(entry, LearnerEntry) and entry.id is not None:
+            return cls(kind=entry.kind, text=entry.text, id=entry.id)
         return cls(kind=entry.kind, text=entry.text)
 
 

@@ -20,6 +20,7 @@ import asyncio
 import logging
 import traceback
 from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass
 
 import anyio
 from fastapi import Request
@@ -37,7 +38,13 @@ log = logging.getLogger(__name__)
 HEARTBEAT_INTERVAL_S = 15.0
 LEASE_RENEW_INTERVAL_S = 30.0
 
-OnComplete = Callable[[list[TurnEvent], TurnEnd], Awaitable[list[str] | None]]
+@dataclass(frozen=True)
+class StoredTurn:
+    exercise_ids: list[str]
+    message_id: str | None
+
+
+OnComplete = Callable[[list[TurnEvent], TurnEnd], Awaitable[StoredTurn | None]]
 
 
 def turn_response(
@@ -134,8 +141,8 @@ async def stream_turn(
                         stored = await on_complete(produced, event)
                         if stored is not None:
                             log.info("turn_stored", extra={"user_id": ctx.user_id if ctx else None,
-                                                           "exercise_count": len(stored)})
-                            await queue.put(to_sse(TurnStored(exercise_ids=stored)))
+                                                           "exercise_count": len(stored.exercise_ids)})
+                            await queue.put(to_sse(TurnStored(exercise_ids=stored.exercise_ids, message_id=stored.message_id)))
                     except TutorError as exc:
                         await queue.put(to_sse(_error_event(exc, locale)))
                     except Exception as exc:

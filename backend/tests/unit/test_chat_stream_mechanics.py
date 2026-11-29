@@ -139,7 +139,7 @@ async def test_turn_stored_is_sent_only_after_successful_store(caplog):
             yield TurnEnd(reason="end")
 
     async def success(produced, end):
-        return ["a" * 32]
+        return sse_module.StoredTurn(["a" * 32], None)
 
     with caplog.at_level("INFO"):
         frames = [f async for f in sse_module.stream_turn(Tutor(), [], None, _Request(), success)]

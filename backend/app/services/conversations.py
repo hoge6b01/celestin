@@ -13,6 +13,7 @@ import logging
 from collections.abc import Callable, Sequence
 from datetime import timedelta
 from typing import Any
+from uuid import uuid4
 
 from pydantic import TypeAdapter
 
@@ -166,7 +167,7 @@ def is_full(conversation: ConversationRecord, settings: Settings) -> bool:
 
 
 def opening(stored: list[Entry], message: str | None, started: type[TutorError],
-            *, after_submission: bool = False) -> list[Entry]:
+            *, after_submission: bool = False, assign_id: bool = True) -> list[Entry]:
     """What a turn adds before what it produces. `message is None` opens the row, valid
     only while it is empty (Célestin speaks first); otherwise `started` is raised, each
     mode with its own words. A message is a learner entry."""
@@ -174,7 +175,7 @@ def opening(stored: list[Entry], message: str | None, started: type[TutorError],
         if stored and not (after_submission and isinstance(stored[-1], SubmissionEntry)):
             raise started()
         return []
-    return [LearnerEntry(kind="learner", text=message)]
+    return [LearnerEntry(kind="learner", text=message, id=uuid4().hex if assign_id else None)]
 
 
 def payload(entries: list[Entry]) -> list[dict[str, Any]]:

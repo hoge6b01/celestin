@@ -27,6 +27,7 @@ class _Model(BaseModel):
 
 class LearnerEntry(_Model):
     kind: Literal["learner"]
+    id: Annotated[str, Field(min_length=1, max_length=64)] | None = None
     text: Annotated[str, Field(min_length=1, max_length=_settings.max_message_chars)]
 
 
@@ -113,6 +114,8 @@ def reported_problem(entry: Entry) -> str | None:
     (its section ids, the tools its mode offers) is checked by the service."""
     if isinstance(entry, SubmissionEntry):
         return "submission entries are server-owned"
+    if isinstance(entry, LearnerEntry) and entry.id is not None:
+        return "learner ids are server-owned"
     if isinstance(entry, (LearnerEntry, TutorEntry)):
         return f"text over {REPORTED_TEXT_MAX} characters" if len(entry.text) > REPORTED_TEXT_MAX else None
     if len(json.dumps(entry.arguments, ensure_ascii=False)) > REPORTED_ARGUMENTS_MAX:
@@ -135,6 +138,8 @@ def stored_form(entry: Entry) -> dict[str, Any]:
     `tally`) when they are not set, so a discussion's rows (and every other tool's entries)
     keep the bytes they always had."""
     exclude: set[str] | None = None
+    if isinstance(entry, LearnerEntry) and entry.id is None:
+        exclude = {"id"}
     if isinstance(entry, ToolEntry):
         exclude = {name for name in _RECORDED if not entry.recorded(name)}
         for name in ("review", "chapter_id", "tally"):
