@@ -96,7 +96,7 @@ async def test_revision_turn_binds_and_restores_card(make_client):
             "revision_id": revision["id"], "message": None})
         events = sse_frames(response.text)
         board = next(data for name, data in events if name == "board.set")["card"]
-        assert next(data for name, data in events if name == "turn.stored")["exercise_ids"] == [board["exercise_id"]]
+        assert next(data for name, data in events if name == "turn.stored") == {"exercise_ids": [board["exercise_id"]], "message_id": None}
         entries = (await client.get(url)).json()["revision"]["entries"]
         assert entries[0]["arguments"]["card"]["eligible"] is True
 

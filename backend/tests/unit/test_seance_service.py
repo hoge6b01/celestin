@@ -4,6 +4,7 @@ notebook and the rows' lifetime, against a real database."""
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+import re
 
 import pytest
 
@@ -65,6 +66,11 @@ def say(text: str) -> TutorEntry:
 
 def ask(text: str) -> LearnerEntry:
     return LearnerEntry(kind="learner", text=text)
+
+
+def assert_learner(entry: LearnerEntry, text: str) -> None:
+    assert entry.kind == "learner" and entry.text == text
+    assert entry.id is not None and re.fullmatch(r"[0-9a-f]{32}", entry.id)
 
 
 def _rows(repos: Repositories, user: str, chapter: LessonChapter):
@@ -137,10 +143,11 @@ def test_another_section_closes_the_row_left_when_it_was_not_completed(repos: Re
     chapter = _chapter(repos, user)
     service = _service(repos, settings)
     _turn(service, user, chapter, None, [start("exos"), board(CARD_A)])
-    _turn(service, user, chapter, "je veux revoir l'intro", [start("intro", review=True)])
+    turn, _ = _turn(service, user, chapter, "je veux revoir l'intro", [start("intro", review=True)])
     first, second = _rows(repos, user, chapter)
     assert (first.section_id, first.closed_reason) == ("exos", "left")
-    assert first.entries[-1] == {"kind": "learner", "text": "je veux revoir l'intro"}
+    assert_learner(turn.added[0], "je veux revoir l'intro")
+    assert first.entries[-1] == {"kind": "learner", "text": "je veux revoir l'intro", "id": turn.added[0].id}
     assert second.section_id == "intro" and second.entries[0]["review"] is True
 
 
@@ -182,8 +189,8 @@ def test_the_model_reads_the_live_row_and_the_message_only(repos: Repositories, 
     _turn(service, user, chapter, "fini", [done("intro"), start("exos"), say("Exercice 1.")])
 
     turn, read = service.open_turn(user, chapter, Progress(done=frozenset({"intro"}), active="exos"), "je cherche")
-    assert read == [start("exos"), say("Exercice 1."), ask("je cherche")]
-    assert turn.added == [ask("je cherche")]
+    assert_learner(turn.added[0], "je cherche")
+    assert read == [start("exos"), say("Exercice 1."), turn.added[0]]
 
 
 def test_an_opening_turn_is_refused_once_the_seance_holds_something(repos: Repositories, settings: Settings) -> None:
@@ -246,14 +253,17 @@ def test_a_full_seance_rolls_over_with_a_synthetic_start(repos: Repositories, se
     full = service.live(user, chapter)
     assert full is not None and full.live and full.entry_count == 3  # not closed when it filled up
 
-    _, read = service.open_turn(user, chapter, Progress(active="intro"), "oui")
+    turn, read = service.open_turn(user, chapter, Progress(active="intro"), "oui")
     first, second = _rows(repos, user, chapter)
     assert (first.id, first.closed_reason) == (full.id, "capped")
     assert second.live and second.section_id == "intro"
     assert second.entries == [{"kind": "tool", "name": "start_section", "arguments": {"section_id": "intro"},
                                "ok": True, "error": None, "review": False}]
     # The brief is in front of the model again.
-    assert read == [start("intro"), ask("oui")]
+    assert_learner(turn.added[0], "oui")
+    assert read == [start("intro"), turn.added[0]]
+    service.store(turn, [*turn.added, say("Suite")])
+    assert _rows(repos, user, chapter)[1].entries[1]["id"] == turn.added[0].id
 
 
 def skip(section: str) -> ToolEntry:
@@ -279,11 +289,14 @@ def test_a_full_seance_whose_section_is_no_longer_worked_rolls_over_unsectioned(
     chapter = _chapter(repos, user)
     service = _service(repos, settings, discussion_max_entries=3)
     _turn(service, user, chapter, None, produced)
-    _, read = service.open_turn(user, chapter, progress, "et maintenant ?")
+    turn, read = service.open_turn(user, chapter, progress, "et maintenant ?")
     first, second = _rows(repos, user, chapter)
     assert first.closed_reason == "capped" and first.section_id == "intro"
     assert second.live and second.section_id is None and second.entries == []
-    assert read == [ask("et maintenant ?")]
+    assert_learner(turn.added[0], "et maintenant ?")
+    assert read == [turn.added[0]]
+    service.store(turn, [*turn.added, say("Suite")])
+    assert _rows(repos, user, chapter)[1].entries[0]["id"] == turn.added[0].id
 
 
 def test_a_full_review_seance_rolls_over_as_a_review(repos: Repositories, settings: Settings) -> None:
@@ -291,10 +304,13 @@ def test_a_full_review_seance_rolls_over_as_a_review(repos: Repositories, settin
     chapter = _chapter(repos, user)
     service = _service(repos, settings, discussion_max_entries=3)
     _turn(service, user, chapter, None, [start("intro", review=True), board(CARD_A), say("Tu te souviens ?")])
-    _, read = service.open_turn(user, chapter, Progress(done=frozenset({"intro"})), "oui")
+    turn, read = service.open_turn(user, chapter, Progress(done=frozenset({"intro"})), "oui")
     second = _rows(repos, user, chapter)[1]
     assert second.section_id == "intro" and second.entries[0]["review"] is True
-    assert read == [start("intro", review=True), ask("oui")]
+    assert_learner(turn.added[0], "oui")
+    assert read == [start("intro", review=True), turn.added[0]]
+    service.store(turn, [*turn.added, say("Suite")])
+    assert _rows(repos, user, chapter)[1].entries[1]["id"] == turn.added[0].id
 
 
 def test_the_character_cap_rolls_over_too(repos: Repositories, settings: Settings) -> None:

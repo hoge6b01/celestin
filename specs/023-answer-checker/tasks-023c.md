@@ -180,6 +180,8 @@ the card → tutor turn.
 
 ## Deviations
 
-- Phase 1 verification remains open: the requested unsandboxed suites could not be run under
-  the current permission profile. In the sandbox, `test_chat_schema.py` passed (13 tests); a
-  focused run hit a threadpool timeout and was interrupted. No pins changed.
+- Phase 1 verification remains open: the permission profile rejected unsandboxed execution.
+  After review fixes, sandbox `test_seance_service.py` passed (34 tests), frontend typecheck and
+  lint passed (30 warnings); the backend full suite and targeted integration run timed out, and
+  Vitest was interrupted after no progress. Full suites outside the sandbox remain required.
+  No pins changed.

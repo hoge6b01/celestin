@@ -632,6 +632,9 @@ describe("a spoken turn in a discussion", () => {
       { kind: "tutor", text: "Une suite est une liste ordonnée." },
     ]);
     expect(entries).not.toContainEqual({ kind: "learner", text: "salut" });
+    expect(
+      entries.filter((entry) => entry.kind === "learner").every((entry) => !("id" in entry)),
+    ).toBe(true);
   });
 
   it("reports nothing when the call added nothing", async () => {
@@ -690,6 +693,9 @@ describe("a spoken turn in the parcours", () => {
     ]);
     // What was there before the call is already stored.
     expect(entries).not.toContainEqual({ kind: "learner", text: "salut" });
+    expect(
+      entries.filter((entry) => entry.kind === "learner").every((entry) => !("id" in entry)),
+    ).toBe(true);
   });
 
   it("reports a spoken skip with the other tool calls", async () => {

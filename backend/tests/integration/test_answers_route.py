@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from app.db.models import AnswerSubmissionRow, ChapterRow
 from app.db.repositories import SeanceSegment
 from app.domain.answers.presentations import PendingPresentation
-from tests.conftest import CHAPTER_ID, COURSE_ID, http_client, sign_in
+from tests.conftest import CHAPTER_ID, COURSE_ID, http_client, sign_in, sse_frames
 from tests.fixtures.fake_llm import FakeLLM
 
 
@@ -356,7 +356,8 @@ async def test_submission_is_readable_and_allows_a_message_less_tutor_turn(make_
             url, payload = "/api/revision/turn", {"course_id": COURSE_ID, "revision_id": revision.id, "message": None}
         assert entries[-1]["kind"] == "submission" and entries[-1]["answer"] == "374"
         turn = await client.post(url, json=payload)
-        assert turn.status_code == 200 and "event: turn.stored" in turn.text
+        assert turn.status_code == 200
+        assert next(data for name, data in sse_frames(turn.text) if name == "turn.stored")["message_id"] is None
         rendered = [item["content"] for item in llm.calls[0]["input"] if item.get("role") == "user"]
         assert "Antwort zu 6.1.1: „374“ — Prüfer: richtig; Grundlage: Lösung im Material." in rendered
         # Repeating a message-less turn after the tutor answered is rejected.
