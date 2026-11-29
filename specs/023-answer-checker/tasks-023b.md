@@ -3,7 +3,7 @@
 Plan for **stage 023b only**: requirements R5 (révision record per exercise, review labels), design
 §3.16, D10, D19, and the révision binding deferred from 023a (`tasks.md`, Deviations, phase 4).
 023a is complete (`tasks.md`). 023c (chat candidates) gets its own plan later.
-Branch: `feature/023-answer-checker`. Status: **plan approved by the owner (28.11.2026), D20–D24 accepted; phases 0 and 1 approved by the owner; phase 2 complete**.
+Branch: `feature/023-answer-checker`. Status: **plan approved by the owner (28.11.2026), D20–D24 accepted; phases 0, 1 and 2 approved by the owner; phase 3 complete**.
 
 Rules for every phase (as 023a):
 - Backend `cd backend && uv run pytest -q`, frontend `npm run typecheck && npm run lint && npm test`
@@ -96,22 +96,26 @@ the sandbox.
 overrides can be set and cleared. **Verify:** `uv run pytest tests/unit/test_migrations.py
 tests/integration/test_answers_route.py tests/integration/test_revision_ledger.py -q`.
 
-- [ ] 3.1 Migration `0016_exercise_results`: `exercise_results` (id, submission_id unique FK
+- [x] 3.1 Migration `0016_exercise_results`: `exercise_results` (id, submission_id unique FK
   `answer_submissions` CASCADE, user_id, course_id, chapter_id CASCADE, section_id, conversation_id
   SET NULL, exercise_ref nullable, task JSON nullable, kind, verdict with a check constraint on
   `RECORDABLE`, basis, content_version, created_at; index user+course) and
   `exercise_label_overrides` (D22). Models in `db/models.py`. Tests: fresh, upgrade from 0015
   with data, downgrade to 0015; constraints.
-- [ ] 3.2 `store_submission`: in the same transaction, insert the result when the live
+- [x] 3.2 `store_submission`: in the same transaction, insert the result when the live
   conversation is a révision and the verdict is `RECORDABLE`; ref or task from the presentation's
   binding, section and version from the presentation. Tests: révision correct/incorrect/precision
   → one row; `unreadable`/`undecided`/`form_unchecked` → none; parcours → none; idempotent retry
   → no second row; `revision_full` and `conversation_busy` → none; `revision_results` untouched
   (R5.2).
-- [ ] 3.3 Repository reads: latest result per (chapter, section, exercise) at current versions
+- [x] 3.3 Repository reads: latest result per (chapter, section, exercise) at current versions
   (one query, as `revision_results.latest`); overrides at current versions; set/clear override
   (upsert on the unique key). Tests: version filter, latest wins, cascade on chapter and account
   deletion, conversation deletion keeps results.
+
+Verification: backend suite 6430 passed, 15 skipped; the added concurrent, HTTP-preservation,
+progress-reset and variant-identity tests passed separately. Frontend typecheck, lint and 1880
+tests passed. Suites ran outside the sandbox because asynchronous processes hang inside it.
 
 ## Phase 4 — The state message reads the record
 
@@ -168,3 +172,6 @@ submission, the Rückblick lists it with verdict, source and date; mark it as re
   issue enforces that order, alongside the three planned issue types.
 - Phase 2: no authoring prompt or template hash pins existed to regenerate. Added a 20-entry
   authoring prefix pin and a test covering each of the four prompts and 16 templates.
+
+- Phase 3: an additional database check requires exactly one of `exercise_ref` and `task`,
+  enforcing the planned exercise identity; an index on override owner and course supports reads.

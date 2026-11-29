@@ -480,3 +480,54 @@ def test_upgrade_from_0013_gives_revisions_their_rows_and_downgrade_takes_them_b
     with pytest.raises(IntegrityError), engine.begin() as conn:  # the older schema: a chapter, always
         conn.execute(text(row.format(extra="", chapter="null", values="")), {"id": "d3", "mode": "discussion", "state": "closed"})
     command.upgrade(alembic_config(url), "head")
+
+
+def test_exercise_results_migration_preserves_0015_data_and_downgrades(tmp_path):
+    from sqlalchemy import inspect, text
+    url = f"sqlite:///{tmp_path / 'exercise-results.db'}"
+    command.upgrade(alembic_config(url), "0015")
+    engine = make_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text("insert into users (id,email,name,password_hash,role,locale,enabled,created_at) values ('u','a@x.test','A','h','student','fr',1,CURRENT_TIMESTAMP)"))
+        conn.execute(text("insert into courses (id,user_id,name,subject,language,created_at,updated_at) values ('c','u','Math','mathematics','fr',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"))
+        conn.execute(text("insert into chapters (id,course_id,position,source_text,section_count,content_version,authoring_state,source_kind,pages_done,page_count,authoring_received_chars,created_at,updated_at) values ('ch','c',1,'',0,1,'idle','text',0,0,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"))
+        conn.execute(text("insert into exercise_presentations (id,user_id,course_id,chapter_id,section_id,mode,content_version,binding,status,created_at) values ('p','u','c','ch','s','revision',1,'{}','material',CURRENT_TIMESTAMP)"))
+        conn.execute(text("insert into answer_submissions (id,user_id,presentation_id,request_id,source,answer,verdict,basis,created_at) values ('a','u','p','r','card','1','correct','material',CURRENT_TIMESTAMP)"))
+    command.upgrade(alembic_config(url), "head")
+    with engine.connect() as conn:
+        assert conn.execute(text("select count(*) from answer_submissions")).scalar_one() == 1
+        assert conn.execute(text("select count(*) from exercise_results")).scalar_one() == 0
+    command.downgrade(alembic_config(url), "0015")
+    assert "exercise_results" not in inspect(engine).get_table_names()
+    assert "exercise_label_overrides" not in inspect(engine).get_table_names()
+    with engine.connect() as conn:
+        assert conn.execute(text("select count(*) from answer_submissions")).scalar_one() == 1
+    command.upgrade(alembic_config(url), "head")
+
+
+def test_exercise_results_constraints_and_override_uniqueness(repos, db_engine):
+    from sqlalchemy import text
+    from sqlalchemy.exc import IntegrityError
+    user = repos.users.create("result@example.test", "A", "hash")
+    course = repos.courses.create(user.id, "Math", "mathematics", max_courses=30)
+    chapter = repos.chapters.create(course.id, "source", max_chapters=40)
+    args = {"u": user.id, "c": course.id, "ch": chapter.id}
+    with db_engine.begin() as conn:
+        conn.execute(text("insert into exercise_presentations (id,user_id,course_id,chapter_id,section_id,mode,content_version,binding,status,created_at) values ('p',:u,:c,:ch,'s','revision',1,'{}','material',CURRENT_TIMESTAMP)"), args)
+        conn.execute(text("insert into answer_submissions (id,user_id,presentation_id,request_id,source,answer,verdict,basis,created_at) values ('a',:u,'p','r','card','1','correct','material',CURRENT_TIMESTAMP)"), args)
+    stmt = text("insert into exercise_results (submission_id,user_id,course_id,chapter_id,section_id,exercise_ref,kind,verdict,basis,content_version,created_at) values ('a',:u,:c,:ch,'s','6.1.1','number',:verdict,'material',1,CURRENT_TIMESTAMP)")
+    with pytest.raises(IntegrityError), db_engine.begin() as conn:
+        conn.execute(stmt, {**args, "verdict": "undecided"})
+    with db_engine.begin() as conn:
+        conn.execute(stmt, {**args, "verdict": "correct"})
+    with pytest.raises(IntegrityError), db_engine.begin() as conn:
+        conn.execute(stmt, {**args, "verdict": "correct"})
+    repos.exercise_label_overrides.set(user.id, course.id, chapter.id, 1, "6.1.1", True)
+    repos.exercise_label_overrides.set(user.id, course.id, chapter.id, 1, "6.1.1", False)
+    assert repos.exercise_label_overrides.current(user.id, course.id, {chapter.id: 1}) == {(chapter.id, "6.1.1"): False}
+    assert repos.exercise_label_overrides.current(user.id, course.id, {chapter.id: 2}) == {}
+    repos.exercise_label_overrides.set(user.id, course.id, chapter.id, 1, "6.1.1", None)
+    assert not repos.exercise_label_overrides.current(user.id, course.id, {chapter.id: 1})
+    with db_engine.begin() as conn:
+        conn.execute(text("delete from answer_submissions where id='a'"))
+        assert conn.execute(text("select count(*) from exercise_results")).scalar_one() == 0

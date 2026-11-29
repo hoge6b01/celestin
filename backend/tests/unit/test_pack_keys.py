@@ -320,12 +320,11 @@ def test_figure_scan_resumes_at_next_part_but_ignores_previous_solution(language
 
 @pytest.mark.parametrize("language,word", [("fr", "Rappel"), ("en", "Review"), ("nl", "Herhaling"), ("de", "Wiederholung")])
 def test_review_label_is_indexed_and_not_in_statement(language, word):
-    from app.domain.answers.keys import label_for_ref, parse_pack
+    from app.domain.answers.keys import parse_pack
     key_word = {"fr": "Clé", "en": "Key", "nl": "Sleutel", "de": "Schlüssel"}[language]
     pack = f"## 6. Exercises\n### 6.1\n#### 6.1.2\n**{word}:** Recall this\nCalculate.\na) First.\nb) Second.\n**{key_word} b):** number 3\n"
     keys, labels, issues = parse_pack(pack, language, 6)
     assert not issues and labels == {"6.1.2": "Recall this"}
-    assert label_for_ref(labels, "6.1.2 b)") == "Recall this"
     statement = exercise_statement(pack, "6.1.2 b)", language, pack_key=keys["6.1.2 b)"])
     assert statement and "Second" in statement and "Recall this" not in statement
 
@@ -344,3 +343,13 @@ def test_invalid_review_labels_and_removal(line, code):
     cleaned, count = drop_invalid_labels(line, "en", issues, 6)
     assert count and "**Review:**" not in cleaned
     assert not parse_pack(cleaned, "en", 6)[2]
+
+
+@pytest.mark.parametrize("language,word,key", [("fr", "Rappel", "Clé"), ("de", "Wiederholung", "Schlüssel")])
+def test_review_label_accepts_space_before_colon(language, word, key):
+    from app.domain.answers.keys import parse_pack
+    pack = f"## 6. Exercises\n#### 6.1.2\n**{word} :** Mark\nCalculate.\n**{key} :** number 3\n"
+    keys, labels, issues = parse_pack(pack, language, 6)
+    assert not issues and labels == {"6.1.2": "Mark"}
+    statement = exercise_statement(pack, "6.1.2", language, pack_key=keys["6.1.2"])
+    assert statement == "Calculate."

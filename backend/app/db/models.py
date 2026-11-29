@@ -23,6 +23,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.domain.answers.kinds import RECORDABLE
 from app.domain.ai_config import ROLES as AI_ROLES
 from app.domain.mode import MODES
 from app.domain.revision import OUTCOMES
@@ -378,6 +379,45 @@ class AnswerSubmissionRow(Base):
     basis: Mapped[str] = mapped_column(String(8), nullable=False)
     reason: Mapped[str | None] = mapped_column(String(64))
     expected: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ExerciseResultRow(Base):
+    __tablename__ = "exercise_results"
+    __table_args__ = (
+        CheckConstraint("verdict in ('" + "','".join(RECORDABLE) + "')", name="ck_exercise_results_verdict"),
+        CheckConstraint("(exercise_ref IS NULL) != (task IS NULL)", name="ck_exercise_results_identity"),
+        Index("ix_exercise_results_user_course", "user_id", "course_id"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    submission_id: Mapped[str] = mapped_column(String(32), ForeignKey("answer_submissions.id", ondelete="CASCADE"), nullable=False, unique=True)
+    user_id: Mapped[str] = mapped_column(String(32), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    course_id: Mapped[str] = mapped_column(String(32), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
+    chapter_id: Mapped[str] = mapped_column(String(32), ForeignKey("chapters.id", ondelete="CASCADE"), nullable=False)
+    section_id: Mapped[str] = mapped_column(String(40), nullable=False)
+    conversation_id: Mapped[str | None] = mapped_column(String(32), ForeignKey("conversations.id", ondelete="SET NULL"))
+    exercise_ref: Mapped[str | None] = mapped_column(String(24))
+    task: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    verdict: Mapped[str] = mapped_column(String(20), nullable=False)
+    basis: Mapped[str] = mapped_column(String(8), nullable=False)
+    content_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ExerciseLabelOverrideRow(Base):
+    __tablename__ = "exercise_label_overrides"
+    __table_args__ = (
+        UniqueConstraint("user_id", "chapter_id", "content_version", "exercise_ref", name="uq_exercise_label_override"),
+        Index("ix_exercise_label_overrides_user_course", "user_id", "course_id"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(String(32), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    course_id: Mapped[str] = mapped_column(String(32), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False)
+    chapter_id: Mapped[str] = mapped_column(String(32), ForeignKey("chapters.id", ondelete="CASCADE"), nullable=False)
+    content_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    exercise_ref: Mapped[str] = mapped_column(String(24), nullable=False)
+    review: Mapped[bool] = mapped_column(Boolean, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 

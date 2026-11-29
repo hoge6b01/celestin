@@ -66,7 +66,7 @@ def _key_line(language: CourseLanguage) -> re.Pattern[str]:
 
 
 def _review_line(language: CourseLanguage) -> re.Pattern[str]:
-    return re.compile(rf"^\s*(?:[-*]\s+)?\*\*{re.escape(LABEL_WORD[language])}:\*\*\s*(.*?)\s*$", re.I)
+    return re.compile(rf"^\s*(?:[-*]\s+)?\*\*{re.escape(LABEL_WORD[language])}\s*:\*\*\s*(.*?)\s*$", re.I)
 
 
 def _contains_label(text: str, language: CourseLanguage) -> bool:
@@ -405,10 +405,6 @@ def parse_pack(markdown: str, language: CourseLanguage, exercises_section: int |
 def pack_keys(markdown: str, language: CourseLanguage, exercises_section: int | None = None):
     keys, _, issues = parse_pack(markdown, language, exercises_section)
     return keys, issues
-
-
-def label_for_ref(labels, ref: str) -> str | None:
-    return labels.get(ref.split()[0])
 
 
 def choice_options_present(statement: str, key: ChoiceKey) -> bool:

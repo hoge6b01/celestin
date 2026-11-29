@@ -49,7 +49,6 @@ _NONE = by_language(fr="aucune", en="none", nl="geen", de="keine")
 _CHAPTER = by_language(fr="Chapitre {number}", en="Chapter {number}", nl="Hoofdstuk {number}", de="Kapitel {number}")
 
 
-
 def normalise_exercise_ref(reference: str) -> str:
     """Canonicalise only the understood exercise-reference syntax, never infer a part."""
     match = re.fullmatch(r"\s*§?\s*(\d+\.\d+\.\d+)\s*([a-z]\)(?:\s+[a-z])?)?\s*", reference, re.I)

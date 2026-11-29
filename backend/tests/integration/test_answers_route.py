@@ -239,6 +239,9 @@ async def test_simultaneous_identical_requests_are_idempotent(make_client, mode)
                                         client.post("/api/answers", json=_body(ident)))
         assert one.status_code == two.status_code == 200 and one.json() == two.json()
         assert _count(client) == 1
+        from app.db.models import ExerciseResultRow
+        with client.app.state.repos.chapters._factory() as session:
+            assert session.scalar(select(func.count()).select_from(ExerciseResultRow)) == (1 if mode == "revision" else 0)
 
 
 async def test_concurrent_distinct_attempts_use_optimistic_guard_and_can_retry(make_client, monkeypatch):
@@ -523,3 +526,23 @@ async def test_required_unit_reason_survives_retry_and_seance_read(make_client):
         assert live.entries[-1]["reason"] == "required_unit"
         correct = await client.post("/api/answers", json=_body(ident, "4 g", "second-request"))
         assert correct.json()["verdict"] == "correct" and "reason" not in correct.json()
+
+
+async def test_revision_submission_records_once_without_changing_self_assessments(make_client):
+    from app.db.models import ExerciseResultRow, RevisionResultRow
+    from app.db.base import utcnow
+    client, _ = make_client(FakeLLM([]), language="de")
+    async with client:
+        ident = _presentation(client, mode="revision")
+        with client.app.state.repos.chapters._factory() as session:
+            session.add(RevisionResultRow(user_id=client.user["id"], course_id=COURSE_ID, chapter_id=CHAPTER_ID,
+                section_id="suites", outcome="shaky", content_version=1, created_at=utcnow()))
+            session.commit()
+        first = await client.post("/api/answers", json=_body(ident))
+        retry = await client.post("/api/answers", json=_body(ident))
+        assert first.status_code == 200 and retry.json() == first.json()
+        with client.app.state.repos.chapters._factory() as session:
+            rows = list(session.scalars(select(ExerciseResultRow)))
+            assert len(rows) == 1 and rows[0].submission_id == first.json()["submission_id"]
+            assert (rows[0].chapter_id, rows[0].exercise_ref, rows[0].verdict) == (CHAPTER_ID, "6.1.1", "correct")
+            assert [row.outcome for row in session.scalars(select(RevisionResultRow))] == ["shaky"]

@@ -48,6 +48,8 @@ from app.db.models import (
     ConversationTurnLeaseRow,
     CourseRow,
     ExercisePresentationRow,
+    ExerciseResultRow,
+    ExerciseLabelOverrideRow,
     ProgressRow,
     RevisionResultRow,
     SessionRow,
@@ -55,7 +57,8 @@ from app.db.models import (
 )
 from app.domain.chapter import ChapterRecord, CourseRecord, CourseWithChapters, OwnedChapter, RunUsage
 from app.domain.answers.presentations import PendingPresentation
-from app.domain.answers.kinds import Checked
+from app.domain.answers.kinds import Checked, RECORDABLE, Rule
+from app.domain.answers.variants import Evaluate, Solve, task_statement
 from app.domain.content import ValidContent
 from app.domain.errors import (
     AuthoringRunning,
@@ -1623,6 +1626,13 @@ class ConversationRepository(_Repo):
                     basis=checked.basis, reason=checked.reason, expected=checked.expected, created_at=now)
                 s.add(row)
                 s.flush()
+                if live.mode == "revision" and item.mode == "revision" and checked.verdict in RECORDABLE:
+                    s.add(ExerciseResultRow(
+                        submission_id=submission_id, user_id=user_id, course_id=item.course_id,
+                        chapter_id=item.chapter_id, section_id=item.section_id, conversation_id=live.id,
+                        exercise_ref=item.binding.get("exercise"), task=item.binding.get("task"),
+                        kind=checked.kind, verdict=checked.verdict, basis=checked.basis,
+                        content_version=item.content_version, created_at=now))
                 result = _submission(row)
                 s.commit()
                 return result
@@ -2021,6 +2031,85 @@ class RevisionResultRepository(_Repo):
         return every, here
 
 
+@dataclass(frozen=True)
+class ExerciseResult:
+    chapter_id: str
+    section_id: str
+    exercise_ref: str | None
+    task: dict | None
+    kind: str
+    verdict: str
+    basis: str
+    created_at: datetime
+
+
+def _current_versions(model, versions: dict[str, int]):
+    return or_(*(and_(model.chapter_id == chapter, model.content_version == version)
+                 for chapter, version in versions.items()))
+
+
+class ExerciseResultRepository(_Repo):
+    """Read the latest result per exercise at the chosen content versions."""
+    def latest(self, user_id: str, course_id: str, versions: dict[str, int]) -> list[ExerciseResult]:
+        if not versions:
+            return []
+        query = select(ExerciseResultRow, CourseRow.language).join(
+            CourseRow, CourseRow.id == ExerciseResultRow.course_id).where(
+            ExerciseResultRow.user_id == user_id, ExerciseResultRow.course_id == course_id,
+            _current_versions(ExerciseResultRow, versions),
+        ).order_by(ExerciseResultRow.created_at.desc(), ExerciseResultRow.id.desc())
+        seen = set()
+        results = []
+        with self._factory() as s:
+            for row, language in s.execute(query):
+                variant_text = None
+                if row.task is not None:
+                    args = row.task
+                    task = (Solve(args["solve"], args["variable"]) if args.get("solve") is not None
+                            else Evaluate(args["evaluate"], args["variable"], args["at"]))
+                    digits = args.get("round")
+                    rule = Rule("round", round=digits) if digits is not None else Rule()
+                    variant_text = task_statement(task, rule, language)
+                identity = (row.chapter_id, row.section_id, row.exercise_ref, variant_text)
+                if identity in seen:
+                    continue
+                seen.add(identity)
+                results.append(ExerciseResult(row.chapter_id, row.section_id, row.exercise_ref,
+                    dict(row.task) if row.task is not None else None, row.kind, row.verdict, row.basis,
+                    as_utc(row.created_at)))
+        return results
+
+
+class ExerciseLabelOverrideRepository(_Repo):
+    def current(self, user_id: str, course_id: str, versions: dict[str, int]) -> dict[tuple[str, str], bool]:
+        if not versions:
+            return {}
+        query = select(ExerciseLabelOverrideRow).where(
+            ExerciseLabelOverrideRow.user_id == user_id, ExerciseLabelOverrideRow.course_id == course_id,
+            _current_versions(ExerciseLabelOverrideRow, versions))
+        with self._factory() as s:
+            return {(row.chapter_id, row.exercise_ref): row.review for row in s.scalars(query)}
+
+    def set(self, user_id: str, course_id: str, chapter_id: str, version: int, ref: str, review: bool | None) -> None:
+        from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+        from sqlalchemy.dialects.postgresql import insert as postgresql_insert
+        with self._factory() as s:
+            where = (ExerciseLabelOverrideRow.user_id == user_id, ExerciseLabelOverrideRow.course_id == course_id,
+                     ExerciseLabelOverrideRow.chapter_id == chapter_id, ExerciseLabelOverrideRow.content_version == version,
+                     ExerciseLabelOverrideRow.exercise_ref == ref)
+            if review is None:
+                s.execute(delete(ExerciseLabelOverrideRow).where(*where))
+            else:
+                dialect_insert = sqlite_insert if s.get_bind().dialect.name == "sqlite" else postgresql_insert
+                stmt = dialect_insert(ExerciseLabelOverrideRow).values(
+                    user_id=user_id, course_id=course_id, chapter_id=chapter_id, content_version=version,
+                    exercise_ref=ref, review=review, created_at=utcnow())
+                s.execute(stmt.on_conflict_do_update(
+                    index_elements=["user_id", "chapter_id", "content_version", "exercise_ref"],
+                    set_={"review": review, "created_at": utcnow()}))
+            s.commit()
+
+
 class AppSettingsRepository(_Repo):
     """Instance-wide settings (spec 013): a key, a text value, who changed it and when."""
 
@@ -2053,6 +2142,8 @@ class Repositories:
     ai_usage: AiUsageRepository
     app_settings: AppSettingsRepository
     revision_results: RevisionResultRepository
+    exercise_results: ExerciseResultRepository
+    exercise_label_overrides: ExerciseLabelOverrideRepository
 
     @classmethod
     def from_factory(cls, factory: sessionmaker[Session]) -> Repositories:
@@ -2067,4 +2158,6 @@ class Repositories:
             ai_usage=AiUsageRepository(factory),
             app_settings=AppSettingsRepository(factory),
             revision_results=RevisionResultRepository(factory),
+            exercise_results=ExerciseResultRepository(factory),
+            exercise_label_overrides=ExerciseLabelOverrideRepository(factory),
         )
