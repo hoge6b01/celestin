@@ -303,22 +303,23 @@ Table `exercise_presentations` (migration 0015):
   presentation is eligible now (`exercise_id` + `eligible` + reason), so the client enables fields
   without trusting stored card JSON.
 
-### 3.11 Submission: `POST /api/answers` and `app/services/answers.py` (023a)
+### 3.11 Submission: `POST /api/answers` and `app/services/answers.py` (023a, extended in 023c)
 
-Request `{exercise_id, answer (1–200 chars), source: "card" | "choice", request_id (≤ 64)}`
-(023c adds `"chat"`; `"voice"` → 422). Response `{submission_id, exercise_id, verdict, basis,
+Request `{exercise_id, answer (1–200 chars), source: "card" | "choice" | "chat", request_id (≤ 64), message_id?}`
+(023c adds `"chat"`; `"voice"` → 422). `message_id` is required for `chat` and refused for
+`card` and `choice`. Response `{submission_id, exercise_id, verdict, basis,
 expected?, reason?}`, never a key.
 
 1. Resolve the presentation for the authenticated student; refuse unknown, foreign, ineligible
    (`409 exercise_unavailable` with the reason) or wrong mode.
 2. Idempotency: table `answer_submissions` (migration 0015) `(id, user_id, presentation_id FK
-   CASCADE, request_id, source, answer, verdict, basis, reason, created_at)`, unique
-   `(user_id, request_id)`. Same request id + same payload → the stored response; different payload
+   CASCADE, request_id, source, message_id, answer, verdict, basis, reason, created_at)`, unique
+   `(user_id, request_id)`. Same request id + same payload (including `message_id`) → the stored response; different payload
    → `409 request_conflict`.
 3. Key from the presentation's binding (pack key of the current content version, or `task_key`),
    then `check()` in a worker thread with its time limit.
 4. One transaction: insert the submission and append a `submission` transcript entry
-   `{kind: "submission", submission_id, exercise_id, answer, verdict, basis, reason}` to the
+   `{kind: "submission", submission_id, exercise_id, answer, verdict, basis, reason, message_id?}` to the
    learner's live séance (parcours) or the révision run, under the conversation's optimistic guard;
    a concurrent turn → `409 conversation_busy`, the client retries the same request id. (023b: the
    same transaction inserts `exercise_results` for a recordable révision verdict.)
@@ -406,25 +407,39 @@ validate against the latter without re-evaluating keys.
 
 ### 3.17 Chat candidates (023c)
 
-- The chat and révision turn routes give the learner entry a server `message_id` at turn start
-  (`LearnerEntry.id`, optional for old entries); `turn.stored` returns it.
-- `propose_answer(exercise_id)` (appended tool, parcours and révision): refers to the running
-  turn's learner message; stored as a tool entry with the turn; the candidate text is that
-  message's text, never model text; the chip becomes active with `turn.stored`. A turn that is not
-  stored leaves no proposal; old entries without an id get none.
-- The student confirms or corrects answer and exercise; confirmation posts `source: "chat"` with
-  the corrected text.
+- The parcours and révision text routes assign a server id to the running turn's learner entry
+  (`LearnerEntry.id`, optional for old entries). `turn.stored` returns that id, or null when the
+  turn has no learner message. A failed store sends no signal and leaves no confirmable proposal.
+- A bound `display_board` returns `{"exercise_id": "<id>"}` to the model, both live and on replay
+  (from the stored card). An unbound or old card returns the existing output. The opaque id is
+  never authority: eligibility is checked for every proposal and submission (D25).
+- `propose_answer(exercise_id, answer)` offers a candidate only. The answer is 1–200 characters
+  and must be a verbatim part of the running turn's learner message, compared after Unicode NFC
+  normalization and whitespace collapsing. Refuse in the course language if there is no learner
+  message (opening or post-submission turn), the text is not found, the exercise is unknown,
+  foreign, ineligible or outside the turn's scope (the live séance's chapter and section, or the
+  open révision run), or it was presented in this same turn (D26).
+- The proposal is a tool entry with arguments and `message_id`, stored with the turn and exposed
+  as `answer.proposed`. It becomes confirmable only on `turn.stored` with that learner id. The
+  student may correct both answer and exercise; confirmation is their own `POST /api/answers`
+  with `source: "chat"` and `message_id`. The server checks ownership and eligibility as for a
+  card, without re-verifying the proposal (D27).
+- The tool is appended after `record_result` for parcours and révision text turns. It is absent
+  from discussion and realtime declarations, refused by `/api/voice/tool`, and refused in a
+  reported turn as a server-owned entry. The tutor gives no verdict on a proposal and ends the
+  turn after it. Only the student's submission invokes the checker (D28). Candidate texts, learner
+  messages and answers are never logged.
 
 ## 4. Data models
 
 | Where | Stage | Change |
 | --- | --- | --- |
 | `exercise_presentations` | 023a | new table (3.10) |
-| `answer_submissions` | 023a | new table (3.11) |
-| Transcript entries | 023a | `submission` entry; cards with `exercise_id`, `status`; 023c: `LearnerEntry.id` |
+| `answer_submissions` | 023a / 023c | new table (3.11); 023c adds nullable `message_id` and `chat` source |
+| Transcript entries | 023a | `submission` entry; cards with `exercise_id`, `status`; 023c: optional `LearnerEntry.id`, submission `message_id`, and `propose_answer` tool entry with arguments and `message_id` |
 | `ExerciseCard`, `CheckQuestionCard` | 023a | `check`; choice declaration without legacy fields; lenient reading model |
 | `PackIndex`, `LessonChapter`, `RevisionChapter` | 023a / 023b | `keys`; 023b: `labels` |
-| SSE | 023a | `turn.stored` |
+| SSE | 023a | `turn.stored`; 023c: `answer.proposed` (exercise id, answer, message id, marker) and `turn.stored.message_id` |
 | API | 023a | `POST /api/answers`; séance/révision reads gain per-card eligibility; pack view `keys` |
 | `CheckSpec` | 023b | optional `chapter` and `section` (3.9) |
 | `exercise_results`, `exercise_label_overrides` | 023b | versioned results and overrides (3.16) |
@@ -499,7 +514,7 @@ card's verdict is authoritative.
 - **023a**: plan now. Exact names of routes, entries and events may be adjusted in the plan if the
   code suggests better ones; the contracts above stand.
 - **023b**: decided; see §3.16 and `decisions.md` §15.
-- **023c**: confirm the message-id change in both turn routes.
+- **023c**: decided; see §3.17 and `decisions.md` §18.
 - **Probes**: fix the metric when written (`decisions.md` §14.3).
 - Spec 022's contract stays deferred until that spec is resumed.
 

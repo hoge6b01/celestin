@@ -55,6 +55,10 @@ into `design.md` §3.17 and `decisions.md` §18.
   `answer.proposed` event); §10 « 023c: decided, see §3.17 ». `decisions.md` §18: D25–D28 with
   the reasons above. Requirements unchanged.
 
+  Implementation drafted; owner diff review and full-suite verification remain open. Typecheck
+  passed; lint passed with 30 warnings. Backend and frontend test runs did not produce progress
+  and were interrupted; see Deviations. No pins changed.
+
 ## Phase 1 — Learner message ids and `turn.stored.message_id`
 
 **Goal:** every stored learner entry of a text turn has a server id, and `turn.stored` names it.
@@ -178,4 +182,8 @@ the card → tutor turn.
 
 ## Deviations
 
-(none yet)
+- Phase 0 verification (29.11.2026): `uv run pytest -q` could not write the default uv cache;
+  with `UV_CACHE_DIR=/tmp/celestin-uv-cache`, it produced no test output before interruption.
+  An offline retry also stalled. `npm test` reached Vitest but produced no test progress before
+  interruption, including a retry with `--maxWorkers=2`. Full suites and owner diff review remain
+  required before phase 0 can be marked complete.

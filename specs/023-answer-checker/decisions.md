@@ -253,3 +253,27 @@ the automatic check; its German wording is « Deine Einschätzungen hast du nach
 gegeben. Bei „Geprüfte Aufgaben“ steht, was die automatische Prüfung ergeben hat. » The other
 interface languages express the same distinction. Label controls identify the whole exercise, and
 appear once per exercise within a section, even when several parts have results.
+
+
+## 18. Stage 023c decisions (owner, 29 November 2026)
+
+- **D25 — Exercise id for the model.** A bound `display_board` returns `{ "exercise_id": "<id>" }`
+  live and on replay from the stored card; an unbound card answers as before. The id is opaque
+  and never authority: eligibility is checked on each proposal and submission. The model needs
+  an id to name the exercise; pack refs cannot identify variants or colliding révision refs.
+- **D26 — Verbatim candidate.** `propose_answer(exercise_id, answer)` accepts 1–200 characters
+  that are a verbatim part of the running turn's learner message after NFC normalization and
+  whitespace collapsing. Refuse in the course language without a learner message, if the text is
+  absent, if the exercise is unknown, foreign, ineligible or outside the live séance's chapter
+  and section or the open révision run, or if presented in the same turn. A part of a sentence
+  is readable while keeping the candidate grounded in the student's words.
+- **D27 — Stored proposal and confirmation.** Store the tool entry's arguments and learner
+  `message_id` with the turn; `turn.stored` makes it confirmable. The student's `POST /api/answers`
+  supplies `source: "chat"`, `message_id`, exercise and answer. Ownership and eligibility are
+  checked as for a card; the proposal itself is not re-verified because the student can change
+  both fields. Require `message_id` for chat, refuse it for card and choice, and store it on the
+  submission and transcript entry. This records provenance without another table.
+- **D28 — Scope.** Offer the tool last, after `record_result`, in parcours and révision text
+  turns only; exclude it from discussion and realtime declarations, refuse it at `/api/voice/tool`
+  and in reported turns. The tutor gives no verdict on a proposal and ends the turn after it.
+  Checking comes only from the student's submission; voice checking remains a later spec.
