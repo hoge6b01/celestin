@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-type Account = { email: string; course: string; chapter: string };
+type Account = { email: string; course: string; chapter: string; second: string };
 const account: Account = JSON.parse(process.env["E2E_ACCOUNT"] ?? "{}");
 
 test.afterEach(async ({ page }) => {
@@ -221,4 +221,34 @@ test("Wiederholung bindet eine Materialaufgabe", async ({ page }) => {
   await send(page, "Aufgabe");
   await answer(page, "3740 m", "Stimmt mit der Lösung in deinem Material überein.");
   expect(await page.locator("body").innerText()).not.toContain("**");
+});
+
+test("Rückblick zeigt geprüfte Aufgaben und korrigiert die Wiederholungsmarkierung", async ({
+  page,
+}) => {
+  const account = await login(page);
+  const started = await page.request.post(`/api/courses/${account.course}/revision`, {
+    data: { chapter_ids: [account.chapter, account.second] },
+    headers: { "sec-fetch-site": "same-origin" },
+  });
+  expect(started.status()).toBe(201);
+  await page.goto(`/courses/${account.course}/revision`);
+  await expect(page.getByPlaceholder("Schreib Célestin…")).toBeEnabled({ timeout: 20000 });
+  await send(page, "Aufgabe Kapitel 2");
+  await answer(page, "3740 m", "Stimmt mit der Lösung in deinem Material überein.");
+  await page.getByRole("button", { name: "Rückblick" }).click();
+  const bilan = page.getByRole("dialog", { name: "Rückblick auf die Wiederholung" });
+  const chapter = bilan.locator(`section[aria-labelledby="bilan-${account.second}"]`);
+  await expect(chapter.getByText("Geprüfte Aufgaben", { exact: true })).toBeVisible();
+  await expect(chapter.getByText("6.1.1")).toBeVisible();
+  await expect(chapter.getByText("Die Antwort stimmt.")).toBeVisible();
+  await expect(chapter.getByText("Grundlage: Lösung im Material.")).toBeVisible();
+  await expect(chapter.getByText(/\d{1,2}\.\d{1,2}\.\d{4}/)).toBeVisible();
+  const mark = chapter.getByRole("button", { name: "Als Wiederholung markieren: 6.1.1" });
+  await mark.focus();
+  await expect(mark).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(chapter.getByText("Wiederholungsaufgaben", { exact: true })).toBeVisible();
+  await chapter.getByRole("button", { name: "Wiederholungsmarkierung entfernen: 6.1.1" }).click();
+  await expect(chapter.getByText("Geprüfte Aufgaben", { exact: true })).toBeVisible();
 });

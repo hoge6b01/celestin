@@ -177,8 +177,8 @@ def test_the_tally_is_one_line_from_the_counts(language: str, expected: str) -> 
 @pytest.mark.parametrize("language,normal,review,verdict", [
     ("fr", "Exercices vérifiés", "Rappel", "correct"),
     ("en", "Checked exercises", "Review", "correct"),
-    ("nl", "Nagekeken oefeningen", "Herhaling", "juist"),
-    ("de", "Geprüfte Aufgaben", "Wiederholung", "stimmt"),
+    ("nl", "Nagekeken oefeningen", "Herhalingsoefeningen (eerdere leerstof)", "juist"),
+    ("de", "Geprüfte Aufgaben", "Wiederholungsaufgaben (früherer Stoff)", "stimmt"),
 ])
 def test_checked_results_grouped_per_section_and_capped(language, normal, review, verdict):
     from app.domain.revision import CheckedExercise
@@ -201,3 +201,57 @@ def test_empty_checked_is_byte_identical():
     scope = _scope("fr")
     original = curriculum_render.revision_state(scope.chapters, {}, {}, None, "fr")
     assert curriculum_render.revision_state(scope.chapters, {}, {}, None, "fr", checked={}) == original
+
+
+def test_german_quotes_variants_and_separates_sections():
+    from app.domain.revision import CheckedExercise
+    scope = _scope("de")
+    chapter = scope.chapters[0]
+    a, b = chapter.curriculum.sections[:2]
+    at = datetime(2026, 11, 28, tzinfo=UTC)
+    entries = {(chapter.id, a.id): (CheckedExercise(chapter.id, a.id, "6.1.2 b)", None, "correct", "material", at),
+        CheckedExercise(chapter.id, a.id, None, "Berechne 3·x + 4 für x = 5.", "incorrect", "computed", at)),
+        (chapter.id, b.id): (CheckedExercise(chapter.id, b.id, "6.1.3", None, "correct", "material", at),)}
+    text = curriculum_render.revision_state(scope.chapters, {}, {}, None, "de", checked=entries)
+    line = next(line for line in text.splitlines() if line.startswith("- Geprüfte Aufgaben:"))
+    assert f"„{a.label}“:" in line and f"„{b.label}“:" in line and " | " in line
+    assert "„Berechne 3·x + 4 für x = 5.“ stimmt nicht" in line
+    assert "6.1.2 b) stimmt" in line
+
+
+@pytest.mark.parametrize("language,quote", [("fr", "« "), ("en", "“"), ("nl", "“"), ("de", "„")])
+def test_checked_section_and_variant_use_language_quotation(language, quote):
+    from app.domain.revision import CheckedExercise
+    scope = _scope(language)
+    chapter = scope.chapters[0]
+    section = chapter.curriculum.sections[0]
+    at = datetime(2026, 11, 28, tzinfo=UTC)
+    item = CheckedExercise(chapter.id, section.id, None, "TASK TEXT", "correct", "computed", at)
+    text = curriculum_render.revision_state(scope.chapters, {}, {}, None, language, checked={(chapter.id, section.id): (item,)})
+    assert quote + section.label in text and quote + "TASK TEXT" in text
+
+
+@pytest.mark.parametrize("language", ["fr", "en", "nl", "de"])
+def test_checked_state_lines_are_pinned(language):
+    from app.domain.revision import CheckedExercise
+    scope = _scope(language)
+    chapter = scope.chapters[0]
+    first, second = chapter.curriculum.sections[:2]
+    at = datetime(2026, 11, 28, tzinfo=UTC)
+    checked = {
+        (chapter.id, first.id): (
+            CheckedExercise(chapter.id, first.id, "6.1.2 b)", None, "correct", "material", at),
+            CheckedExercise(chapter.id, first.id, None, "3·x + 4", "incorrect", "computed", at),
+        ),
+        (chapter.id, second.id): (
+            CheckedExercise(chapter.id, second.id, "6.1.3", None, "correct", "both", at, True),
+            CheckedExercise(chapter.id, second.id, "6.1.4", None, "precision", "material", at),
+        ),
+    }
+    actual = curriculum_render.revision_state(scope.chapters, {}, {}, None, language, checked=checked)
+    headings = {"fr": ("- Exercices vérifiés", "- Rappel"), "en": ("- Checked exercises", "- Review"),
+                "nl": ("- Nagekeken oefeningen", "- Herhalingsoefeningen"),
+                "de": ("- Geprüfte Aufgaben", "- Wiederholungsaufgaben")}[language]
+    lines = "\n".join(line for line in actual.splitlines() if line.startswith(headings)) + "\n"
+    path = RENDER / f"checked_state_{language}.txt"
+    assert lines == path.read_text(encoding="utf-8")

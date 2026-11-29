@@ -6,6 +6,7 @@
  */
 
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 
 import { ChapterHeading } from "@/components/celestin/chapter-row";
 import { SectionLabel } from "@/components/celestin/section-label";
@@ -19,8 +20,8 @@ import {
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { useCourseLanguage } from "@/lib/course-language";
 import { formatDate } from "@/lib/i18n-format";
-import { resultKey, type Assessment } from "@/lib/tutor/revision";
-import type { RevisionChapter, RevisionSection } from "@/lib/tutor/types";
+import { resultKey, setReviewLabel, type Assessment } from "@/lib/tutor/revision";
+import type { CheckedExercise, RevisionChapter, RevisionSection } from "@/lib/tutor/types";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages";
 import { OutcomeChip } from "./outcome";
@@ -33,6 +34,8 @@ export function RevisionBilan({
   courseId,
   chapters,
   results,
+  checked,
+  onLabelsChanged,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -41,6 +44,8 @@ export function RevisionBilan({
   chapters: RevisionChapter[];
   /** The latest self-assessment per section (`resultKey`). */
   results: ReadonlyMap<string, Assessment>;
+  checked: CheckedExercise[];
+  onLabelsChanged: () => Promise<void>;
 }) {
   const isDesktop = useIsDesktop();
   return (
@@ -54,7 +59,9 @@ export function RevisionBilan({
       >
         <SheetHeader className="border-b border-border px-4 py-3 text-left">
           <SheetTitle className="text-base">{m.revision_bilan_title()}</SheetTitle>
-          <SheetDescription>{m.revision_bilan_lead()}</SheetDescription>
+          <SheetDescription>
+            {m.revision_bilan_lead()} {m.revision_checked_lead()}
+          </SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-4">
           {chapters.map((chapter) => (
@@ -63,6 +70,8 @@ export function RevisionBilan({
               courseId={courseId}
               chapter={chapter}
               results={results}
+              checked={checked.filter((item) => item.chapter_id === chapter.id)}
+              onLabelsChanged={onLabelsChanged}
             />
           ))}
         </div>
@@ -75,10 +84,14 @@ function ChapterResults({
   courseId,
   chapter,
   results,
+  checked,
+  onLabelsChanged,
 }: {
   courseId: string;
   chapter: RevisionChapter;
   results: ReadonlyMap<string, Assessment>;
+  checked: CheckedExercise[];
+  onLabelsChanged: () => Promise<void>;
 }) {
   return (
     <section aria-labelledby={`bilan-${chapter.id}`}>
@@ -93,6 +106,8 @@ function ChapterResults({
             chapterId={chapter.id}
             section={section}
             result={results.get(resultKey(chapter.id, section.id)) ?? null}
+            checked={checked.filter((item) => item.section_id === section.id)}
+            onLabelsChanged={onLabelsChanged}
           />
         ))}
       </ul>
@@ -105,11 +120,15 @@ function SectionResult({
   chapterId,
   section,
   result,
+  checked,
+  onLabelsChanged,
 }: {
   courseId: string;
   chapterId: string;
   section: RevisionSection;
   result: Assessment | null;
+  checked: CheckedExercise[];
+  onLabelsChanged: () => Promise<void>;
 }) {
   const language = useCourseLanguage();
   return (
@@ -136,6 +155,26 @@ function SectionResult({
           <span className="rounded border border-border px-1">{m.revision_section_todo()}</span>
         )}
       </p>
+      {[false, true].map((review) => {
+        const group = checked.filter((item) => item.review === review);
+        return group.length ? (
+          <div key={String(review)} className="mt-2 space-y-1">
+            <p className="text-xs font-semibold">
+              {review ? m.revision_review_exercises() : m.revision_checked()}
+            </p>
+            <ul>
+              {group.map((item) => (
+                <CheckedRow
+                  key={`${item.exercise_ref ?? item.task_text}`}
+                  item={item}
+                  courseId={courseId}
+                  onLabelsChanged={onLabelsChanged}
+                />
+              ))}
+            </ul>
+          </div>
+        ) : null;
+      })}
       <p className="mt-1.5 flex gap-3">
         <Link
           to="/courses/$courseId/chapters/$chapterId"
@@ -155,6 +194,90 @@ function SectionResult({
           </Link>
         )}
       </p>
+    </li>
+  );
+}
+
+const VERDICTS = {
+  correct: m.answer_correct,
+  incorrect: m.answer_incorrect,
+  precision: m.answer_precision,
+  unit_differs: m.answer_unit_differs,
+  form_differs: m.answer_form_differs,
+};
+const BASES = {
+  material: m.answer_basis_material,
+  computed: m.answer_basis_computed,
+  both: m.answer_basis_both,
+};
+
+function CheckedRow({
+  item,
+  courseId,
+  onLabelsChanged,
+}: {
+  item: CheckedExercise;
+  courseId: string;
+  onLabelsChanged: () => Promise<void>;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(false);
+  const change = async (review: boolean | null) => {
+    if (!item.exercise_ref) return;
+    setPending(true);
+    setError(false);
+    try {
+      await setReviewLabel(courseId, item.chapter_id, item.exercise_ref, review);
+      await onLabelsChanged();
+    } catch {
+      setError(true);
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <li className="py-1 text-xs">
+      <span lang={useCourseLanguage()}>{item.exercise_ref ?? item.task_text}</span>{" "}
+      <span
+        className={cn(
+          item.verdict === "correct" &&
+            "text-[color:color-mix(in_oklab,var(--success)_60%,var(--board-foreground))]",
+          item.verdict === "incorrect" &&
+            "text-[color:color-mix(in_oklab,var(--destructive)_60%,var(--board-foreground))]",
+        )}
+      >
+        {item.verdict === "correct" && <span aria-hidden="true">✓ </span>}
+        {item.verdict === "incorrect" && <span aria-hidden="true">✗ </span>}
+        {VERDICTS[item.verdict]()}
+      </span>{" "}
+      <span className="text-muted-foreground">
+        {BASES[item.basis]()} · {formatDate(item.at)}
+      </span>
+      {item.exercise_ref && (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={pending}
+            className={LINK}
+            aria-label={`${item.review ? m.revision_unmark_review() : m.revision_mark_review()}: ${item.exercise_ref}`}
+            onClick={() => void change(!item.review)}
+          >
+            {item.review ? m.revision_unmark_review() : m.revision_mark_review()}
+          </button>
+          {item.review_source === "student" && (
+            <button
+              type="button"
+              disabled={pending}
+              className={LINK}
+              aria-label={`${m.revision_reset_review()}: ${item.exercise_ref}`}
+              onClick={() => void change(null)}
+            >
+              {m.revision_reset_review()}
+            </button>
+          )}
+        </div>
+      )}
+      {error && <p role="alert">{m.revision_label_failed()}</p>}
     </li>
   );
 }

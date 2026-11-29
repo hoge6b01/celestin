@@ -40,8 +40,11 @@ def select(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> tuple
         return "display_board", {"card": {"kind": "exercise", "title": "Variante", "statement": "Berechne.",
             "check": {"task": {"kind": "number", "evaluate": "2*x", "at": "3", "variable": "x"}}}}
     if "aufgabe" in text or "check.exercise" in text or "langsam" in text:
+        check = {"exercise": "6.1.1"}
+        if "record_result" in tool_names:
+            check["chapter"] = 2 if "kapitel 2" in text else 1
         return "display_board", {"card": {"kind": "exercise", "title": "Weg", "statement": "Berechne.",
-            "check": {"exercise": "6.1.1"}}}
+            "check": check}}
     return None
 
 

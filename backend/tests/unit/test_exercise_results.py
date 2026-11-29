@@ -201,7 +201,37 @@ def test_revision_scope_applies_material_label_and_overrides(make_client):
         scope = service.open_revision(client.user["id"], course, conversation.id).scope
         return next(iter(scope.checked.values()))[0]
     assert checked().review and checked().review_source == "material"
-    repos.exercise_label_overrides.set(client.user["id"], COURSE_ID, CHAPTER_ID, 1, "6.1.1 a)", False)
+    repos.exercise_label_overrides.set(client.user["id"], COURSE_ID, CHAPTER_ID, 1, "6.1.1", False)
     assert not checked().review and checked().review_source == "student"
-    repos.exercise_label_overrides.set(client.user["id"], COURSE_ID, CHAPTER_ID, 1, "6.1.1 a)", None)
+    repos.exercise_label_overrides.set(client.user["id"], COURSE_ID, CHAPTER_ID, 1, "6.1.1", None)
     assert checked().review and checked().review_source == "material"
+
+
+def test_review_override_normalises_part_to_exercise(make_client):
+    client, _ = make_client(FakeLLM([]))
+    repo = client.app.state.repos.exercise_label_overrides
+    repo.set(client.user["id"], COURSE_ID, CHAPTER_ID, 1, "6.1.2 a)", True)
+    assert repo.current(client.user["id"], COURSE_ID, {CHAPTER_ID: 1}) == {(CHAPTER_ID, "6.1.2"): True}
+    repo.set(client.user["id"], COURSE_ID, CHAPTER_ID, 1, "6.1.2 b)", False)
+    assert repo.current(client.user["id"], COURSE_ID, {CHAPTER_ID: 1}) == {(CHAPTER_ID, "6.1.2"): False}
+
+
+def test_revision_override_on_exercise_applies_to_both_parts(make_client):
+    from app.services.chapters import CurriculumCache
+    from app.services.revision import RevisionService
+    client, _ = make_client(FakeLLM([]))
+    ident = _presentation(client, mode="revision")
+    _submit(client, ident, "correct", "a")
+    _submit(client, ident, "incorrect", "b")
+    repos = client.app.state.repos
+    with repos.chapters._factory() as session:
+        rows = list(session.scalars(select(ExerciseResultRow).order_by(ExerciseResultRow.id)))
+        rows[0].exercise_ref, rows[1].exercise_ref = "6.1.1 a)", "6.1.1 b)"
+        session.commit()
+    repos.exercise_label_overrides.set(client.user["id"], COURSE_ID, CHAPTER_ID, 1, "6.1.1 a)", True)
+    course = repos.courses.get_owned(client.user["id"], COURSE_ID)
+    live = repos.conversations.live_revision(client.user["id"], COURSE_ID)
+    scope = RevisionService(repos, client.app.state.settings, CurriculumCache()).open_revision(client.user["id"], course, live.id).scope
+    checked = [item for group in scope.checked.values() for item in group]
+    assert {item.exercise_ref for item in checked} == {"6.1.1 a)", "6.1.1 b)"}
+    assert all(item.review and item.review_source == "student" for item in checked)

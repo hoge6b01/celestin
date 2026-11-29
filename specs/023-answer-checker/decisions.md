@@ -237,3 +237,10 @@ recommendation:
   in the state message and all in the Bilan; group review-labelled exercises separately. The
   state message names verdict, source and date, never answer or key. This gives useful context
   while keeping the state message bounded.
+
+
+## 16. Override granularity (owner, 29 November 2026)
+
+D22 is clarified: corrections are stored and looked up by the exercise heading number, not by a
+part reference. A correction to `6.1.2` applies to both `6.1.2 a)` and `6.1.2 b)`; a part reference
+submitted to the label endpoint is normalized to the parent exercise. Variants remain ineligible.

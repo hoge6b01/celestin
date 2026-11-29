@@ -50,8 +50,11 @@ class CurriculumCache:
                 self._items.popitem(last=False)
         return parsed
 
+    def template(self, subject: Subject, language: CourseLanguage):
+        return self._prompts.template(subject, language)
+
     def exercises_section(self, subject: Subject, language: CourseLanguage) -> int:
-        return self._prompts.template(subject, language).exercises_section
+        return self.template(subject, language).exercises_section
 
     def get_pack_data(self, chapter_id: str, version: int, pack: str, language: CourseLanguage,
                  exercises_section: int) -> tuple[Mapping[str, PackKey], Mapping[str, str]]:

@@ -1,0 +1,2 @@
+- Checked exercises: “1. Sequences and arithmetic sequences”: 6.1.2 b) correct (material, 28 November); “3·x + 4” incorrect (computed, 28 November) | “2. Geometric sequences and which kind it is”: 6.1.4 precision differs (material, 28 November).
+- Review: “2. Geometric sequences and which kind it is”: 6.1.3 correct (material and computed, 28 November).

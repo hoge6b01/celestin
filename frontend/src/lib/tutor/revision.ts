@@ -49,6 +49,19 @@ export async function startRevision(
   return (await response.json()) as RevisionView & { revision: Revision };
 }
 
+export async function setReviewLabel(
+  courseId: string,
+  chapterId: string,
+  exercise: string,
+  review: boolean | null,
+) {
+  await sendJson(
+    `${revisionUrl(courseId)}/labels`,
+    { chapter_id: chapterId, exercise, review },
+    { method: "PUT" },
+  );
+}
+
 /** The turn transport for `useTutorSession`: the message, never the transcript. */
 export function revisionTransport(scope: { courseId: string; revisionId: string }) {
   return (input: { message: string | null }, signal: AbortSignal): AsyncGenerator<TutorEvent> =>

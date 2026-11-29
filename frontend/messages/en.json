@@ -964,5 +964,12 @@
   "answer_basis_computed": "Source: calculated solution.",
   "answer_basis_both": "Source: material and calculated solution.",
   "answer_revision_full_or_unavailable": "This revision is full or the exercise cannot be checked here.",
-  "answer_revision_closed": "This revision has ended."
+  "answer_revision_closed": "This revision has ended.",
+  "revision_checked": "Checked exercises",
+  "revision_review_exercises": "Review exercises",
+  "revision_mark_review": "Mark as review",
+  "revision_unmark_review": "Remove review mark",
+  "revision_reset_review": "As in the material",
+  "revision_checked_lead": "Your assessments are your own; checked exercises show what the code saw.",
+  "revision_label_failed": "Could not change this label."
 }

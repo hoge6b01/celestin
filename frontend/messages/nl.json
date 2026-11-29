@@ -964,5 +964,12 @@
   "answer_basis_computed": "Bron: berekende oplossing.",
   "answer_basis_both": "Bron: lesmateriaal en berekende oplossing.",
   "answer_revision_full_or_unavailable": "Deze herhaling is vol of de oefening kan hier niet worden gecontroleerd.",
-  "answer_revision_closed": "Deze herhaling is beëindigd."
+  "answer_revision_closed": "Deze herhaling is beëindigd.",
+  "revision_checked": "Nagekeken oefeningen",
+  "revision_review_exercises": "Herhalingsoefeningen",
+  "revision_mark_review": "Markeer als herhaling",
+  "revision_unmark_review": "Verwijder herhalingsmarkering",
+  "revision_reset_review": "Zoals in het materiaal",
+  "revision_checked_lead": "Je zelfbeoordelingen zijn van jou; nagekeken oefeningen tonen wat de code zag.",
+  "revision_label_failed": "De markering kon niet worden gewijzigd."
 }

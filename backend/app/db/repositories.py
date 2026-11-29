@@ -2105,6 +2105,7 @@ class ExerciseLabelOverrideRepository(_Repo):
 
     def set(self, user_id: str, course_id: str, chapter_id: str, version: int, ref: str, review: bool | None) -> None:
         from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+        ref = ref.split()[0]
         with self._factory() as s:
             where = (ExerciseLabelOverrideRow.user_id == user_id, ExerciseLabelOverrideRow.course_id == course_id,
                      ExerciseLabelOverrideRow.chapter_id == chapter_id, ExerciseLabelOverrideRow.content_version == version,

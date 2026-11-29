@@ -546,3 +546,28 @@ async def test_revision_submission_records_once_without_changing_self_assessment
             assert len(rows) == 1 and rows[0].submission_id == first.json()["submission_id"]
             assert (rows[0].chapter_id, rows[0].exercise_ref, rows[0].verdict) == (CHAPTER_ID, "6.1.1", "correct")
             assert [row.outcome for row in session.scalars(select(RevisionResultRow))] == ["shaky"]
+
+
+async def test_revision_checked_view_and_review_label_endpoint(make_client):
+    client, _ = make_client(FakeLLM([]), language="de", locale="de")
+    async with client:
+        ident = _presentation(client, mode="revision")
+        assert (await client.post("/api/answers", json=_body(ident))).status_code == 200
+        url = f"/api/courses/{COURSE_ID}/revision"
+        payload = {"chapter_id": CHAPTER_ID, "exercise": "6.1.1 b)", "review": True}
+        assert (await client.put(f"{url}/labels", json=payload)).status_code == 204
+        view = (await client.get(url)).json()
+        assert len(view["checked"]) == 1 and view["checked"][0]["review"] is True
+        assert view["checked"][0]["review_source"] == "student"
+        assert not {"answer", "key", "expected"} & view["checked"][0].keys()
+        assert (await client.put(f"{url}/labels", json={**payload, "review": None})).status_code == 204
+        assert (await client.get(url)).json()["checked"][0]["review"] is False
+        assert (await client.put(f"{url}/labels", json={**payload, "exercise": "6.9.9"})).status_code == 422
+        assert (await client.put(f"{url}/labels", json={**payload, "exercise": "Berechne x"})).status_code == 422
+        assert (await client.put(f"{url}/labels", json={**payload, "chapter_id": "f" * 32})).status_code == 404
+        repos = client.app.state.repos
+        other = repos.users.create("other-label@example.test", "Other", "hash")
+        foreign_course = repos.courses.create(other.id, "Other", "mathematics", max_courses=30)
+        foreign_chapter = repos.chapters.create(foreign_course.id, "source", max_chapters=40)
+        assert (await client.put(f"{url}/labels", json={**payload, "chapter_id": foreign_chapter.id})).status_code == 404
+        assert (await client.put(f"/api/courses/{foreign_course.id}/revision/labels", json=payload)).status_code == 404

@@ -3,7 +3,7 @@
 Plan for **stage 023b only**: requirements R5 (révision record per exercise, review labels), design
 §3.16, D10, D19, and the révision binding deferred from 023a (`tasks.md`, Deviations, phase 4).
 023a is complete (`tasks.md`). 023c (chat candidates) gets its own plan later.
-Branch: `feature/023-answer-checker`. Status: **plan approved by the owner (28.11.2026), D20–D24 accepted; phases 0–3 approved by the owner; phase 4 complete**.
+Branch: `feature/023-answer-checker`. Status: **plan approved by the owner (28.11.2026), D20–D24 accepted; phases 0–4 approved by the owner; phase 5 complete**.
 
 Rules for every phase (as 023a):
 - Backend `cd backend && uv run pytest -q`, frontend `npm run typecheck && npm run lint && npm test`
@@ -146,19 +146,23 @@ competing suites. Suites ran outside the sandbox.
 **Verify:** frontend suites; Playwright: two-chapter révision on the stub provider, a card
 submission, the Rückblick lists it with verdict, source and date; mark it as review and back.
 
-- [ ] 5.1 `schemas/revision.py`: `RevisionView.checked: list[CheckedExerciseDTO]` (chapter_id,
+- [x] 5.1 `schemas/revision.py`: `RevisionView.checked: list[CheckedExerciseDTO]` (chapter_id,
   section_id, exercise_ref | null, task_text | null, verdict, basis, review: bool,
   review_source: `material` | `student` | null, at). Route `PUT /api/courses/{c}/revision/labels`
   `{chapter_id, exercise, review: bool | null}` (null clears the override); 404 foreign/unknown,
   422 unknown ref or variant, `require_roles`. Tests: endpoint, ownership, view contents.
-- [ ] 5.2 `types.ts`, `lib/tutor/revision.ts`: the new DTOs; the révision view is refetched after a
+- [x] 5.2 `types.ts`, `lib/tutor/revision.ts`: the new DTOs; the révision view is refetched after a
   submission response so the Rückblick is current. Tests.
-- [ ] 5.3 `revision-bilan.tsx`: per section under the self-assessment, « Geprüfte Aufgaben »
+- [x] 5.3 `revision-bilan.tsx`: per section under the self-assessment, « Geprüfte Aufgaben »
   (ref or variant, verdict with the card's colour and icon, source, date) and a separate
   « Wiederholung » group; per pack exercise a button to mark or unmark it as review, and « wie im
   Material » when overridden. Lead text: self-assessments and checked exercises are told apart.
   Catalog keys ×4. Tests: rendering, button calls, keyboard and screen-reader names.
-- [ ] 5.4 Playwright (`e2e/checker.spec.ts` or `e2e/revision-record.spec.ts`) as in Verify.
+- [x] 5.4 Playwright (`e2e/checker.spec.ts` or `e2e/revision-record.spec.ts`) as in Verify.
+
+Verification: backend suite 6453 passed, 15 skipped; frontend typecheck, lint and 1881 tests
+passed; all seven Playwright tests passed, including the two-chapter review-label flow and
+keyboard activation. Tests ran outside the sandbox.
 
 ## Phase 6 — Documentation and release check
 
@@ -181,3 +185,7 @@ submission, the Rückblick lists it with verdict, source and date; mark it as re
 
 - Phase 3: an additional database check requires exactly one of `exercise_ref` and `task`,
   enforcing the planned exercise identity; an index on override owner and course supports reads.
+
+- Phase 5: D22 corrections now apply per exercise heading, including all parts, rather than per
+  part reference; the owner requested this clarification (`decisions.md` §16). Four new checked
+  state pins cover the newly specified quotation and grouping format.

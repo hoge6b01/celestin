@@ -117,6 +117,46 @@ class RevisionService:
         every, _ = self._repos.revision_results.latest(user_id, course.id, versions)
         return every
 
+    def checked_results(self, user_id: str, course: CourseRecord, chapters: list[CourseChapter]):
+        versions = {c.record.id: c.record.content_version for c in chapters if c.lesson is not None}
+        overrides = self._repos.exercise_label_overrides.current(user_id, course.id, versions)
+        by_id = {chapter.record.id: chapter for chapter in chapters if chapter.lesson is not None}
+        checked: dict[tuple[str, str], list[CheckedExercise]] = {}
+        for result in self._repos.exercise_results.latest(user_id, course.id, versions):
+            chapter = by_id[result.chapter_id]
+            assert chapter.lesson is not None
+            if not any(section.id == result.section_id for section in chapter.lesson.curriculum.sections):
+                continue
+            ref = result.exercise_ref
+            material_review = ref is not None and ref.split()[0] in chapter.lesson.labels
+            override = overrides.get((result.chapter_id, ref.split()[0])) if ref is not None else None
+            review = override if override is not None else material_review
+            source = "student" if override is not None else "material" if material_review else None
+            item = CheckedExercise(result.chapter_id, result.section_id, ref, result.task_text,
+                                   result.verdict, result.basis, result.created_at, review, source)
+            checked.setdefault((result.chapter_id, result.section_id), []).append(item)
+        return {key: tuple(items) for key, items in checked.items()}
+
+    def set_review_label(self, user_id: str, course: CourseRecord, chapter_id: str, exercise: str, review: bool | None) -> None:
+        import re
+        from app.domain.errors import NotFound
+        from app.domain.pack import index_pack
+        from app.services.tools.bind import normalise_exercise_ref
+
+        chapter = self._repos.chapters.get_owned(user_id, course.id, chapter_id)
+        if chapter is None:
+            raise NotFound()
+        lesson = to_lesson_chapter(chapter, self._curricula)
+        ref = normalise_exercise_ref(exercise)
+        if not re.fullmatch(r"\d+\.\d+\.\d+(?: [a-z]\)(?: [a-z])?)?", ref, re.I):
+            raise ValueError("invalid exercise")
+        parent = ref.split()[0]
+        template = self._curricula.template(course.subject, course.language)
+        index, _ = index_pack(lesson.pack, template, self._settings.pack_max_chars)
+        if index is None or parent not in index.exercises:
+            raise ValueError("unknown exercise")
+        self._repos.exercise_label_overrides.set(user_id, course.id, chapter_id, lesson.version, parent, review)
+
     # ---------------------------------------------------------------- révisions
 
     def _stale(self, chapters: list[CourseChapter]) -> Callable[[ConversationRecord], bool]:
@@ -227,23 +267,9 @@ class RevisionService:
             )
         versions = {c.id: c.version for c in chosen}
         earlier, here = self._repos.revision_results.latest(user_id, course.id, versions, conversation_id=conversation.id)
-        overrides = self._repos.exercise_label_overrides.current(user_id, course.id, versions)
-        checked: dict[tuple[str, str], list[CheckedExercise]] = {}
-        by_id = {chapter.id: chapter for chapter in chosen}
-        for result in self._repos.exercise_results.latest(user_id, course.id, versions):
-            chapter = by_id[result.chapter_id]
-            if not any(section.id == result.section_id for section in chapter.curriculum.sections):
-                continue
-            ref = result.exercise_ref
-            material_review = ref is not None and ref.split()[0] in chapter.labels
-            override = overrides.get((result.chapter_id, ref)) if ref is not None else None
-            review = override if override is not None else material_review
-            source = "student" if override is not None else "material" if material_review else None
-            item = CheckedExercise(result.chapter_id, result.section_id, ref, result.task_text,
-                                   result.verdict, result.basis, result.created_at, review, source)
-            checked.setdefault((result.chapter_id, result.section_id), []).append(item)
+        checked = self.checked_results(user_id, course, [current[chapter.id] for chapter in chosen])
         scope = RevisionScope(id=conversation.id, course_id=course.id, chapters=tuple(chosen), earlier=earlier,
-                              checked={key: tuple(items) for key, items in checked.items()})
+                              checked=checked)
         return OpenRevision(conversation, scope, {key: noted.outcome for key, noted in here.items()})
 
     # -------------------------------------------------------------------- turns

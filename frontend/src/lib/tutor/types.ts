@@ -605,11 +605,27 @@ export type RevisionChapter = {
   sections: RevisionSection[];
 };
 
+export type CheckedExercise = {
+  chapter_id: string;
+  section_id: string;
+  exercise_ref: string | null;
+  task_text: string | null;
+  verdict: Extract<
+    Verdict,
+    "correct" | "incorrect" | "precision" | "unit_differs" | "form_differs"
+  >;
+  basis: Basis;
+  review: boolean;
+  review_source: "material" | "student" | null;
+  at: string;
+};
+
 /** `GET /api/courses/{c}/revision`. */
 export type RevisionView = {
   revision: Revision | null;
   chapters: RevisionChapter[];
   results: RevisionResult[];
+  checked: CheckedExercise[];
 };
 
 /** What the browser renders. */

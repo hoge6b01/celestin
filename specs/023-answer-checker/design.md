@@ -385,7 +385,9 @@ curriculum by `CurriculumCache` per (chapter id, content version), task recomput
   its parts; it is excluded from the statement shown on a card. Nothing is inferred.
 - **Override (D22):** `exercise_label_overrides` holds user, course, chapter, content version,
   exercise ref, `review` boolean and creation time, unique per user, chapter, version and ref.
-  Only pack refs can be labelled. Reads use the current content version, so a pack change leaves
+  Only pack refs can be labelled. A part reference is normalized to its exercise number; the
+  correction applies to all its parts (owner correction, `decisions.md` §16). Reads use the current
+  content version, so a pack change leaves
   the old override behind; a progress reset keeps it. Clearing returns to the material's label.
   User, course and chapter deletion cascade.
 - **Results (D23):** `exercise_results` holds a unique submission id, user, course, chapter,

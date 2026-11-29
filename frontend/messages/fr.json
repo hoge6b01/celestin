@@ -964,5 +964,12 @@
   "answer_basis_computed": "Source : solution calculée.",
   "answer_basis_both": "Source : cours et solution calculée.",
   "answer_revision_full_or_unavailable": "Cette révision est pleine ou l’exercice ne peut pas être vérifié ici.",
-  "answer_revision_closed": "Cette révision est terminée."
+  "answer_revision_closed": "Cette révision est terminée.",
+  "revision_checked": "Exercices vérifiés",
+  "revision_review_exercises": "Exercices de rappel",
+  "revision_mark_review": "Marquer comme rappel",
+  "revision_unmark_review": "Retirer le rappel",
+  "revision_reset_review": "Comme dans le matériel",
+  "revision_checked_lead": "Tes bilans sont tes propres évaluations ; les exercices vérifiés montrent ce que le code a constaté.",
+  "revision_label_failed": "Impossible de modifier cette marque."
 }

@@ -10,7 +10,7 @@ never cross this wire: only its id, number, kind and title.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -60,6 +60,24 @@ class RevisionResultDTO(_Model):
     at: datetime
 
 
+class CheckedExerciseDTO(_Model):
+    chapter_id: Id
+    section_id: str
+    exercise_ref: str | None
+    task_text: str | None
+    verdict: Literal["correct", "incorrect", "precision", "unit_differs", "form_differs"]
+    basis: Literal["material", "computed", "both"]
+    review: bool
+    review_source: Literal["material", "student"] | None
+    at: datetime
+
+
+class ReviewLabelRequest(_Model):
+    chapter_id: Id
+    exercise: Annotated[str, Field(min_length=1, max_length=40)]
+    review: bool | None
+
+
 class RevisionView(_Model):
     """`GET /api/courses/{c}/revision`, and the answer of `POST` (with the révision it started): the live révision
     or null, every chapter of the course in course order, and the latest self-assessment per section (current
@@ -68,6 +86,7 @@ class RevisionView(_Model):
     revision: RevisionDTO | None
     chapters: list[RevisionChapterDTO]
     results: list[RevisionResultDTO]
+    checked: list[CheckedExerciseDTO] = []
 
 
 class StartRevisionRequest(_Model):

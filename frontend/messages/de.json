@@ -964,5 +964,12 @@
   "answer_basis_computed": "Grundlage: berechnete Lösung.",
   "answer_basis_both": "Grundlage: Material und berechnete Lösung.",
   "answer_revision_full_or_unavailable": "Diese Wiederholung ist voll oder die Aufgabe kann hier nicht geprüft werden.",
-  "answer_revision_closed": "Diese Wiederholung ist beendet."
+  "answer_revision_closed": "Diese Wiederholung ist beendet.",
+  "revision_checked": "Geprüfte Aufgaben",
+  "revision_review_exercises": "Wiederholungsaufgaben",
+  "revision_mark_review": "Als Wiederholung markieren",
+  "revision_unmark_review": "Wiederholungsmarkierung entfernen",
+  "revision_reset_review": "Wie im Material",
+  "revision_checked_lead": "Deine Selbsteinschätzungen sind deine eigenen; geprüfte Aufgaben zeigen, was der Code gesehen hat.",
+  "revision_label_failed": "Die Markierung konnte nicht geändert werden."
 }

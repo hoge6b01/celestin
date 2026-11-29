@@ -21,7 +21,7 @@ vi.mock("@/lib/tutor/client", async (importOriginal) => {
 
 import { formatDate } from "@/lib/i18n-format";
 import { streamEvents } from "@/lib/tutor/client";
-import type { StoredEntry, TutorEvent } from "@/lib/tutor/types";
+import type { CheckedExercise, StoredEntry, TutorEvent } from "@/lib/tutor/types";
 import { mockApi, mountRoutes, type Reply } from "@/test/route-harness";
 import { Route as RevisionFile } from "../_auth/courses/$courseId/revision";
 
@@ -130,7 +130,12 @@ const revision = (entries: StoredEntry[] = STORED, id = "r1") => ({
   created_at: "",
 });
 
-type View = { revision: ReturnType<typeof revision> | null; chapters: unknown; results: unknown };
+type View = {
+  revision: ReturnType<typeof revision> | null;
+  chapters: unknown;
+  results: unknown;
+  checked?: unknown;
+};
 
 const view = (live: ReturnType<typeof revision> | null = revision()): View => ({
   revision: live,
@@ -146,7 +151,13 @@ function mount(
     read = view(),
     post,
     language = "fr",
-  }: { read?: View | (() => View); post?: (body: unknown) => Reply; language?: string } = {},
+    label,
+  }: {
+    read?: View | (() => View);
+    post?: (body: unknown) => Reply;
+    language?: string;
+    label?: (body: unknown) => Reply;
+  } = {},
   url = "/courses/maths/revision",
 ) {
   let started: View | null = null;
@@ -158,6 +169,8 @@ function mount(
         body: { submission_id: "s1", exercise_id: "e1", verdict: "correct", basis: "material" },
       };
     if (method === "GET" && path.endsWith("/api/courses/maths")) return { body: course(language) };
+    if (method === "PUT" && path.endsWith("/api/courses/maths/revision/labels"))
+      return label?.(body) ?? { status: 204, body: null };
     if (path.endsWith("/api/courses/maths/revision")) {
       if (method === "GET") return { body: current() };
       if (method === "POST") {
@@ -625,4 +638,59 @@ describe("« Nouvelle révision »", () => {
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("Cette révision est close.")).toBeTruthy();
   });
+});
+
+it("shows checked and review exercises and lets the learner change a label", async () => {
+  let checked: CheckedExercise[] = [
+    {
+      chapter_id: "h1",
+      section_id: "s1",
+      exercise_ref: "6.1.2 a)",
+      task_text: null,
+      verdict: "correct",
+      basis: "material",
+      review: false,
+      review_source: null,
+      at: NOTED_AT,
+    },
+    {
+      chapter_id: "h1",
+      section_id: "s1",
+      exercise_ref: null,
+      task_text: "Calcule 2x",
+      verdict: "incorrect",
+      basis: "computed",
+      review: true,
+      review_source: null,
+      at: NOTED_AT,
+    },
+  ];
+  const label = vi.fn((body: unknown) => {
+    const { review } = body as { review: boolean | null };
+    checked = checked.map((item) =>
+      item.exercise_ref
+        ? { ...item, review: review ?? false, review_source: review === null ? null : "student" }
+        : item,
+    );
+    return { status: 204, body: null };
+  });
+  mount({ read: () => ({ ...view(), checked }), label });
+  fireEvent.click(await screen.findByRole("button", { name: "Bilan" }));
+  const sheet = await screen.findByRole("dialog", { name: "Bilan de la révision" });
+  expect(within(sheet).getByText("Exercices vérifiés")).toBeTruthy();
+  expect(within(sheet).getByText("Exercices de rappel")).toBeTruthy();
+  expect(within(sheet).getByText("✓").parentElement?.className).toContain("--success");
+  expect(within(sheet).getByText("✗").parentElement?.className).toContain("--destructive");
+  expect(within(sheet).getByText("Calcule 2x")).toBeTruthy();
+  fireEvent.click(within(sheet).getByRole("button", { name: /Marquer comme rappel: 6.1.2 a\)/ }));
+  await waitFor(() =>
+    expect(label).toHaveBeenCalledWith({ chapter_id: "h1", exercise: "6.1.2 a)", review: true }),
+  );
+  const reset = await within(sheet).findByRole("button", {
+    name: /Comme dans le matériel: 6.1.2 a\)/,
+  });
+  fireEvent.click(reset);
+  await waitFor(() =>
+    expect(label).toHaveBeenCalledWith({ chapter_id: "h1", exercise: "6.1.2 a)", review: null }),
+  );
 });

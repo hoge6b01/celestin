@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
@@ -26,6 +26,8 @@ from app.api.deps import (
 )
 from app.api.schemas.events import TurnEnd, TurnEvent
 from app.api.schemas.revision import (
+    CheckedExerciseDTO,
+    ReviewLabelRequest,
     RevisionChapterDTO,
     RevisionDTO,
     RevisionResultDTO,
@@ -98,6 +100,10 @@ def _view(
     return RevisionView(
         revision=_dto(live, chapters, user.locale, revisions) if live is not None else None,
         chapters=[_chapter(c) for c in chapters],
+        checked=[CheckedExerciseDTO(chapter_id=item.chapter_id, section_id=item.section_id,
+            exercise_ref=item.exercise_ref, task_text=item.task_text, verdict=item.verdict, basis=item.basis,
+            review=item.review, review_source=item.review_source, at=item.at)
+            for group in revisions.checked_results(user.id, course, chapters).values() for item in group],
         results=[
             RevisionResultDTO(chapter_id=chapter_id, section_id=section_id, outcome=noted.outcome, at=noted.at)
             for (chapter_id, section_id), noted in results.items()
@@ -139,6 +145,19 @@ async def start_revision(
         return _view(user, course, revisions, chapters, conversation)
 
     return await run_in_threadpool(work)
+
+
+@router.put("/courses/{course_id}/revision/labels", status_code=204)
+async def set_review_label(course_id: str, payload: ReviewLabelRequest, user: StudentDep,
+                           repos: ReposDep, revisions: RevisionServiceDep) -> Response:
+    def work():
+        course = owned_course(user, course_id, repos)
+        try:
+            revisions.set_review_label(user.id, course, payload.chapter_id, payload.exercise, payload.review)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="invalid exercise") from None
+    await run_in_threadpool(work)
+    return Response(status_code=204)
 
 
 @router.post("/revision/turn", dependencies=[AiReady])

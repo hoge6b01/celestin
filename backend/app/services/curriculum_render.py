@@ -770,13 +770,16 @@ _CHECKED_WORDS = by_language(
     en={"normal": "- Checked exercises: {items}.", "review": "- Review: {items}.",
         "verdict": {"correct": "correct", "incorrect": "incorrect", "precision": "precision differs", "unit_differs": "unit differs", "form_differs": "form differs"},
         "basis": {"material": "material", "computed": "computed", "both": "material and computed"}},
-    nl={"normal": "- Nagekeken oefeningen: {items}.", "review": "- Herhaling: {items}.",
+    nl={"normal": "- Nagekeken oefeningen: {items}.", "review": "- Herhalingsoefeningen (eerdere leerstof): {items}.",
         "verdict": {"correct": "juist", "incorrect": "onjuist", "precision": "precisie verschilt", "unit_differs": "eenheid verschilt", "form_differs": "vorm verschilt"},
         "basis": {"material": "materiaal", "computed": "berekend", "both": "materiaal en berekening"}},
-    de={"normal": "- Geprüfte Aufgaben: {items}.", "review": "- Wiederholung: {items}.",
+    de={"normal": "- Geprüfte Aufgaben: {items}.", "review": "- Wiederholungsaufgaben (früherer Stoff): {items}.",
         "verdict": {"correct": "stimmt", "incorrect": "stimmt nicht", "precision": "Genauigkeit abweichend", "unit_differs": "Einheit abweichend", "form_differs": "Form abweichend"},
         "basis": {"material": "Material", "computed": "berechnet", "both": "Material und Berechnung"}},
 )
+
+_CHECKED_QUOTE = by_language(fr="« {text} »", en="“{text}”", nl="“{text}”", de="„{text}“")
+
 
 def revision_state(
     chapters: tuple[RevisionChapter, ...],
@@ -831,12 +834,12 @@ def revision_state(
                     group = [item for item in recent if item.review is review]
                     if not group:
                         continue
-                    rendered = [f"{item.exercise_ref or item.task_text} {cw['verdict'][item.verdict]} "
+                    rendered = [f"{item.exercise_ref or _CHECKED_QUOTE[language].format(text=item.task_text)} {cw['verdict'][item.verdict]} "
                                 f"({cw['basis'][item.basis]}, {_date(item.at, now, language)})" for item in group]
-                    groups[heading].append(f"{section.label}: " + "; ".join(rendered))
+                    groups[heading].append(_CHECKED_QUOTE[language].format(text=section.label) + ": " + "; ".join(rendered))
             for heading in ("normal", "review"):
                 if groups[heading]:
-                    lines.append(cw[heading].format(items="; ".join(groups[heading])))
+                    lines.append(cw[heading].format(items=" | ".join(groups[heading])))
     counts = _counts(tally)
     lines.append(w.noted.format(**counts) if counts["count"] else w.none_noted)
     return "\n".join(lines)

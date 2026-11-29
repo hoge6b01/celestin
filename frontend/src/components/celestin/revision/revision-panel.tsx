@@ -152,6 +152,7 @@ function LiveRevision({
   revision: Revision;
   onNew: () => void;
 }) {
+  const queryClient = useQueryClient();
   const transport = useMemo(
     () => revisionTransport({ courseId: course.id, revisionId: revision.id }),
     [course.id, revision.id],
@@ -163,6 +164,9 @@ function LiveRevision({
     // Read once: the component is keyed on the révision. Its stored results are in the
     // server's read (`view.results`); the session's are the ones noted from here on.
     initialState: sessionFromEntries(revision.entries),
+    onSubmission: () => {
+      void queryClient.invalidateQueries({ queryKey: revisionQuery(course.id).queryKey });
+    },
   });
   const [bilan, setBilan] = useState(false);
   // The day a result noted on this page shows: today.
@@ -213,6 +217,10 @@ function LiveRevision({
         courseId={course.id}
         chapters={chapters}
         results={results}
+        checked={view.checked ?? []}
+        onLabelsChanged={async () => {
+          await queryClient.invalidateQueries({ queryKey: revisionQuery(course.id).queryKey });
+        }}
       />
     </div>
   );

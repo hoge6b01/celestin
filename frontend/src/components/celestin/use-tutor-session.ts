@@ -514,6 +514,7 @@ type SessionOptions = {
   /** A restored conversation (007 R4.2) or séance (018 D6); defaults to an empty
    *  session. Its progress is replaced by `initialProgress`, the server's. */
   initialState?: SessionState;
+  onSubmission?: () => void;
 };
 
 /** The parcours: one chapter. A turn is `POST /api/chat`, a stopped turn is reported to
@@ -719,6 +720,7 @@ function useSession(options: ParcoursSessionOptions | TransportSessionOptions) {
           }
         }
         apply((prev) => applySubmission(prev, { ...result, answer }));
+        options.onSubmission?.();
         submittingRef.current = false;
         await run({ message: null }, stateRef.current.history.length);
       } catch (error) {
@@ -727,7 +729,7 @@ function useSession(options: ParcoursSessionOptions | TransportSessionOptions) {
         throw error;
       }
     },
-    [apply, run],
+    [apply, run, options.onSubmission],
   );
 
   /** The learner stops the turn. In the parcours what she kept of it is reported (018

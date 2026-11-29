@@ -36,6 +36,7 @@ def seed(database: Path) -> dict[str, str]:
     from app.services.auth_service import PasswordHasher
     from app.services.prompts import PromptLibrary
     from scripts.seed import install_chapter
+    from scripts.chapter_files import load_chapter_files
 
     settings = Settings(database_url=f"sqlite:///{database}", session_secret="e2e-only-secret-1234567890", _env_file=None)
     engine = make_engine(settings.database_url)
@@ -49,11 +50,14 @@ def seed(database: Path) -> dict[str, str]:
     user = repos.users.create(email, "Test", password, locale="de")
     course, chapter = install_chapter(repos, PromptLibrary(settings.prompts_dir), settings, user_id=user.id,
                                       directory=FIXTURE, course_name="Mathematik Test", language="de")
+    second = repos.chapters.create(course, (FIXTURE / "pack.md").read_text(encoding="utf-8"), settings.max_chapters_per_course)
+    content = load_chapter_files(FIXTURE, "mathematics", PromptLibrary(settings.prompts_dir), second.id, settings.pack_max_chars, "de")
+    repos.chapters.adopt_content(second.id, content)
     row = repos.chapters.first_of(course)
     discussion = repos.conversations.start(user.id, chapter, row.content_version, mode="discussion")
     repos.conversations.append(discussion.id, [legacy], expected_count=0, max_entries=400, max_chars=200000, cards=1)
     engine.dispose()
-    return {"email": email, "course": course, "chapter": chapter}
+    return {"email": email, "course": course, "chapter": chapter, "second": second.id}
 
 
 def wait_ready(url: str, processes: list[subprocess.Popen]) -> None:
