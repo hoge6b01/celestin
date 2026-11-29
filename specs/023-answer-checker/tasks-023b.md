@@ -3,7 +3,7 @@
 Plan for **stage 023b only**: requirements R5 (révision record per exercise, review labels), design
 §3.16, D10, D19, and the révision binding deferred from 023a (`tasks.md`, Deviations, phase 4).
 023a is complete (`tasks.md`). 023c (chat candidates) gets its own plan later.
-Branch: `feature/023-answer-checker`. Status: **plan approved by the owner (28.11.2026), D20–D24 accepted; phases 0, 1 and 2 approved by the owner; phase 3 complete**.
+Branch: `feature/023-answer-checker`. Status: **plan approved by the owner (28.11.2026), D20–D24 accepted; phases 0–3 approved by the owner; phase 4 complete**.
 
 Rules for every phase (as 023a):
 - Backend `cd backend && uv run pytest -q`, frontend `npm run typecheck && npm run lint && npm test`
@@ -123,16 +123,22 @@ tests passed. Suites ran outside the sandbox because asynchronous processes hang
 **Verify:** `uv run pytest tests/unit/test_revision_rendering.py -q`; the German state message of
 a fixture reads naturally (owner reads one example).
 
-- [ ] 4.1 `RevisionScope.checked` (per chapter and section, D24 order and cap) and the effective
+- [x] 4.1 `RevisionScope.checked` (per chapter and section, D24 order and cap) and the effective
   label (override, else material), built in `RevisionService._open`.
-- [ ] 4.2 `curriculum_render.revision_state`: after « Letzte Einschätzungen », a line per chapter
+- [x] 4.2 `curriculum_render.revision_state`: after « Letzte Einschätzungen », a line per chapter
   « Geprüfte Aufgaben: 6.1.2 b) stimmt (Material, 28. November); … » and « Wiederholung: … »,
   verdict and source words from a new `by_language` table (four rows). A révision with no
   results renders byte-identically to today. Tests: four languages, cap, review group, no answer
   or key text, empty case identical.
-- [ ] 4.3 `modes/revision.<lang>.md` (4): one sentence: checked exercises are what the code saw,
+- [x] 4.3 `modes/revision.<lang>.md` (4): one sentence: checked exercises are what the code saw,
   the self-assessment is still the student's (R5.4); a review exercise says nothing about the
   current chapter's sections being mastered. Deliberate pins.
+
+Verification: backend suite 6441 passed, 15 skipped; 94 focused revision and rendering tests
+passed. Frontend typecheck, lint and 1880 tests passed. Empty states compared byte-for-byte
+with the previous renderer in all four languages. An initial concurrent full run hit one
+time-budgeted backend failure and two frontend timing failures; all passed when rerun without
+competing suites. Suites ran outside the sandbox.
 
 ## Phase 5 — API and Bilan
 

@@ -24,6 +24,7 @@ from sqlalchemy import (
     String,
     and_,
     case,
+    cast,
     delete,
     exists,
     func,
@@ -59,6 +60,7 @@ from app.domain.chapter import ChapterRecord, CourseRecord, CourseWithChapters, 
 from app.domain.answers.presentations import PendingPresentation
 from app.domain.answers.kinds import Checked, RECORDABLE, Rule
 from app.domain.answers.variants import Evaluate, Solve, task_statement
+from app.domain.board import TaskArgs
 from app.domain.content import ValidContent
 from app.domain.errors import (
     AuthoringRunning,
@@ -2037,6 +2039,7 @@ class ExerciseResult:
     section_id: str
     exercise_ref: str | None
     task: dict | None
+    task_text: str | None
     kind: str
     verdict: str
     basis: str
@@ -2053,7 +2056,8 @@ class ExerciseResultRepository(_Repo):
     def latest(self, user_id: str, course_id: str, versions: dict[str, int]) -> list[ExerciseResult]:
         if not versions:
             return []
-        query = select(ExerciseResultRow, CourseRow.language).join(
+        query = select(ExerciseResultRow, CourseRow.language, cast(ExerciseResultRow.task, String)).options(
+            defer(ExerciseResultRow.task)).join(
             CourseRow, CourseRow.id == ExerciseResultRow.course_id).where(
             ExerciseResultRow.user_id == user_id, ExerciseResultRow.course_id == course_id,
             _current_versions(ExerciseResultRow, versions),
@@ -2061,21 +2065,30 @@ class ExerciseResultRepository(_Repo):
         seen = set()
         results = []
         with self._factory() as s:
-            for row, language in s.execute(query):
+            for row, language, raw_task in s.execute(query):
                 variant_text = None
-                if row.task is not None:
-                    args = row.task
-                    task = (Solve(args["solve"], args["variable"]) if args.get("solve") is not None
-                            else Evaluate(args["evaluate"], args["variable"], args["at"]))
-                    digits = args.get("round")
-                    rule = Rule("round", round=digits) if digits is not None else Rule()
-                    variant_text = task_statement(task, rule, language)
+                task_data = None
+                if raw_task is not None:
+                    try:
+                        task_data = json.loads(raw_task)
+                        args = TaskArgs.model_validate(task_data)
+                        if args.solve is not None and args.evaluate is None and args.at is None:
+                            task = Solve(args.solve, args.variable)
+                        elif args.solve is None and args.evaluate is not None and args.at is not None:
+                            task = Evaluate(args.evaluate, args.variable, args.at)
+                        else:
+                            raise ValueError("invalid task")
+                        rule = Rule("round", round=args.round) if args.round is not None else Rule()
+                        variant_text = task_statement(task, rule, language)
+                    except Exception:
+                        log.warning("exercise_result_unreadable", extra={"exercise_result_id": row.id})
+                        continue
                 identity = (row.chapter_id, row.section_id, row.exercise_ref, variant_text)
                 if identity in seen:
                     continue
                 seen.add(identity)
                 results.append(ExerciseResult(row.chapter_id, row.section_id, row.exercise_ref,
-                    dict(row.task) if row.task is not None else None, row.kind, row.verdict, row.basis,
+                    task_data, variant_text, row.kind, row.verdict, row.basis,
                     as_utc(row.created_at)))
         return results
 
@@ -2092,7 +2105,6 @@ class ExerciseLabelOverrideRepository(_Repo):
 
     def set(self, user_id: str, course_id: str, chapter_id: str, version: int, ref: str, review: bool | None) -> None:
         from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-        from sqlalchemy.dialects.postgresql import insert as postgresql_insert
         with self._factory() as s:
             where = (ExerciseLabelOverrideRow.user_id == user_id, ExerciseLabelOverrideRow.course_id == course_id,
                      ExerciseLabelOverrideRow.chapter_id == chapter_id, ExerciseLabelOverrideRow.content_version == version,
@@ -2100,8 +2112,7 @@ class ExerciseLabelOverrideRepository(_Repo):
             if review is None:
                 s.execute(delete(ExerciseLabelOverrideRow).where(*where))
             else:
-                dialect_insert = sqlite_insert if s.get_bind().dialect.name == "sqlite" else postgresql_insert
-                stmt = dialect_insert(ExerciseLabelOverrideRow).values(
+                stmt = sqlite_insert(ExerciseLabelOverrideRow).values(
                     user_id=user_id, course_id=course_id, chapter_id=chapter_id, content_version=version,
                     exercise_ref=ref, review=review, created_at=utcnow())
                 s.execute(stmt.on_conflict_do_update(

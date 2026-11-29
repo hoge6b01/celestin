@@ -19,7 +19,7 @@ from app.domain.curriculum import KIND_LABELS, Curriculum, Section
 from app.domain.language import DEFAULT_COURSE_LANGUAGE, CourseLanguage, by_language
 from app.domain.mode import DEFAULT_MODE, Mode
 from app.domain.progress import Progress
-from app.domain.revision import OUTCOMES, Outcome, Results, RevisionChapter, Tally
+from app.domain.revision import OUTCOMES, CheckedExercise, Outcome, Results, RevisionChapter, Tally
 from app.services import path
 
 
@@ -762,12 +762,30 @@ def _date(at: datetime, now: datetime | None, language: CourseLanguage) -> str:
     return WORDS[language].date.format(day=at.day, month=WORDS[language].months[at.month - 1])
 
 
+
+_CHECKED_WORDS = by_language(
+    fr={"normal": "- Exercices vérifiés : {items}.", "review": "- Rappel : {items}.",
+        "verdict": {"correct": "correct", "incorrect": "incorrect", "precision": "précision à revoir", "unit_differs": "unité différente", "form_differs": "forme différente"},
+        "basis": {"material": "matériel", "computed": "calcul", "both": "matériel et calcul"}},
+    en={"normal": "- Checked exercises: {items}.", "review": "- Review: {items}.",
+        "verdict": {"correct": "correct", "incorrect": "incorrect", "precision": "precision differs", "unit_differs": "unit differs", "form_differs": "form differs"},
+        "basis": {"material": "material", "computed": "computed", "both": "material and computed"}},
+    nl={"normal": "- Nagekeken oefeningen: {items}.", "review": "- Herhaling: {items}.",
+        "verdict": {"correct": "juist", "incorrect": "onjuist", "precision": "precisie verschilt", "unit_differs": "eenheid verschilt", "form_differs": "vorm verschilt"},
+        "basis": {"material": "materiaal", "computed": "berekend", "both": "materiaal en berekening"}},
+    de={"normal": "- Geprüfte Aufgaben: {items}.", "review": "- Wiederholung: {items}.",
+        "verdict": {"correct": "stimmt", "incorrect": "stimmt nicht", "precision": "Genauigkeit abweichend", "unit_differs": "Einheit abweichend", "form_differs": "Form abweichend"},
+        "basis": {"material": "Material", "computed": "berechnet", "both": "Material und Berechnung"}},
+)
+
 def revision_state(
     chapters: tuple[RevisionChapter, ...],
     earlier: Results,
     tally: Tally,
     now: datetime | None = None,
     language: CourseLanguage = DEFAULT_COURSE_LANGUAGE,
+    *,
+    checked: dict[tuple[str, str], tuple[CheckedExercise, ...]] | None = None,
 ) -> str:
     """Appended after the transcript on every révision turn, so it may change freely: the time; per chapter, the
     sections done, skipped (never worked on with Célestin) and never done; the latest self-assessment per section
@@ -804,6 +822,21 @@ def revision_state(
         ]
         if items:
             lines.append(w.earlier.format(items=w.earlier_separator.join(items)))
+        if checked:
+            cw = _CHECKED_WORDS[language]
+            groups: dict[str, list[str]] = {"normal": [], "review": []}
+            for section in sections:
+                recent = checked.get((chapter.id, section.id), ())[:5]
+                for review, heading in ((False, "normal"), (True, "review")):
+                    group = [item for item in recent if item.review is review]
+                    if not group:
+                        continue
+                    rendered = [f"{item.exercise_ref or item.task_text} {cw['verdict'][item.verdict]} "
+                                f"({cw['basis'][item.basis]}, {_date(item.at, now, language)})" for item in group]
+                    groups[heading].append(f"{section.label}: " + "; ".join(rendered))
+            for heading in ("normal", "review"):
+                if groups[heading]:
+                    lines.append(cw[heading].format(items="; ".join(groups[heading])))
     counts = _counts(tally)
     lines.append(w.noted.format(**counts) if counts["count"] else w.none_noted)
     return "\n".join(lines)

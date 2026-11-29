@@ -43,7 +43,7 @@ from app.domain.errors import (
 )
 from app.domain.mode import Mode
 from app.domain.progress import Progress
-from app.domain.revision import OUTCOMES, NewResult, Outcome, Results, RevisionChapter, RevisionScope
+from app.domain.revision import OUTCOMES, CheckedExercise, NewResult, Outcome, Results, RevisionChapter, RevisionScope
 from app.services import conversations
 from app.services.chapters import CurriculumCache, to_lesson_chapter
 
@@ -227,7 +227,23 @@ class RevisionService:
             )
         versions = {c.id: c.version for c in chosen}
         earlier, here = self._repos.revision_results.latest(user_id, course.id, versions, conversation_id=conversation.id)
-        scope = RevisionScope(id=conversation.id, course_id=course.id, chapters=tuple(chosen), earlier=earlier)
+        overrides = self._repos.exercise_label_overrides.current(user_id, course.id, versions)
+        checked: dict[tuple[str, str], list[CheckedExercise]] = {}
+        by_id = {chapter.id: chapter for chapter in chosen}
+        for result in self._repos.exercise_results.latest(user_id, course.id, versions):
+            chapter = by_id[result.chapter_id]
+            if not any(section.id == result.section_id for section in chapter.curriculum.sections):
+                continue
+            ref = result.exercise_ref
+            material_review = ref is not None and ref.split()[0] in chapter.labels
+            override = overrides.get((result.chapter_id, ref)) if ref is not None else None
+            review = override if override is not None else material_review
+            source = "student" if override is not None else "material" if material_review else None
+            item = CheckedExercise(result.chapter_id, result.section_id, ref, result.task_text,
+                                   result.verdict, result.basis, result.created_at, review, source)
+            checked.setdefault((result.chapter_id, result.section_id), []).append(item)
+        scope = RevisionScope(id=conversation.id, course_id=course.id, chapters=tuple(chosen), earlier=earlier,
+                              checked={key: tuple(items) for key, items in checked.items()})
         return OpenRevision(conversation, scope, {key: noted.outcome for key, noted in here.items()})
 
     # -------------------------------------------------------------------- turns

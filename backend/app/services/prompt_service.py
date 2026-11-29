@@ -152,5 +152,5 @@ def build_revision(
     """A révision turn's input, in the order every mode keeps: the prefix, the transcript, then the state of the
     chosen chapters, what was noted before and this révision's tally."""
     system_text = revision_system_text(tutor_text, subject_text, scope, mode_text, opening_text, language)
-    state_text = curriculum_render.revision_state(scope.chapters, scope.earlier, tally, now, language)
+    state_text = curriculum_render.revision_state(scope.chapters, scope.earlier, tally, now, language, checked=scope.checked)
     return _assemble(system_text, history_items, state_text)

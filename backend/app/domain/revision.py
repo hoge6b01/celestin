@@ -52,6 +52,19 @@ class RevisionChapter:
 
 
 @dataclass(frozen=True)
+class CheckedExercise:
+    chapter_id: str
+    section_id: str
+    exercise_ref: str | None
+    task_text: str | None
+    verdict: str
+    basis: str
+    at: datetime
+    review: bool = False
+    review_source: Literal["material", "student"] | None = None
+
+
+@dataclass(frozen=True)
 class RevisionScope:
     """What a révision covers: its chapters in course order, and what was noted before
     this turn (every révision of the course, latest per section, current versions only)."""
@@ -60,6 +73,7 @@ class RevisionScope:
     course_id: str
     chapters: tuple[RevisionChapter, ...]
     earlier: Results = field(default_factory=dict)
+    checked: Mapping[tuple[str, str], tuple[CheckedExercise, ...]] = field(default_factory=dict)
 
     def chapter(self, number: int) -> RevisionChapter | None:
         return next((c for c in self.chapters if c.number == number), None)

@@ -102,6 +102,7 @@ def test_variant_task_is_recorded_and_latest_is_read(make_client):
                           live.id, live.entry_count, max_entries=400, max_chars=200000)
     result = client.app.state.repos.exercise_results.latest(client.user["id"], COURSE_ID, {CHAPTER_ID: 1})
     assert len(result) == 1 and result[0].exercise_ref is None and result[0].task == task
+    assert result[0].task_text and "2·x" in result[0].task_text
 
 
 @pytest.mark.parametrize("table", ["users", "chapters"])
@@ -139,3 +140,68 @@ def test_variant_results_group_by_rendered_task_text(make_client):
         session.commit()
     results = repos.exercise_results.latest(client.user["id"], COURSE_ID, {CHAPTER_ID: 1})
     assert len(results) == 1 and results[0].verdict == "incorrect"
+
+
+def test_unreadable_variant_is_skipped_without_logging_content(make_client, caplog):
+    client, _ = make_client(FakeLLM([]))
+    task = {"kind": "number", "solve": None, "evaluate": "2*x", "at": "3", "variable": "x", "round": None}
+    ident = _presentation(client, mode="revision", status="computed", binding={"task": task, "kind": "number", "rule": {"mode": "exact", "round": None}})
+    _submit(client, ident, "correct", "one")
+    _submit(client, ident, "incorrect", "two")
+    repos = client.app.state.repos
+    secret = "private_bad_task_content"
+    with repos.chapters._factory() as session:
+        rows = list(session.scalars(select(ExerciseResultRow).order_by(ExerciseResultRow.id)))
+        bad_id = rows[1].id
+        rows[1].task = {"evaluate": secret}
+        session.commit()
+    with caplog.at_level("WARNING"):
+        results = repos.exercise_results.latest(client.user["id"], COURSE_ID, {CHAPTER_ID: 1})
+    assert len(results) == 1 and results[0].task_text and results[0].verdict == "correct"
+    record = next(r for r in caplog.records if r.message == "exercise_result_unreadable")
+    assert record.exercise_result_id == bad_id
+    assert all(secret not in repr(r.__dict__) for r in caplog.records)
+
+
+def test_invalid_json_variant_is_skipped_without_content_in_log(make_client, caplog):
+    from sqlalchemy import text
+    client, _ = make_client(FakeLLM([]))
+    task = {"kind": "number", "solve": None, "evaluate": "2*x", "at": "3", "variable": "x", "round": None}
+    ident = _presentation(client, mode="revision", status="computed", binding={"task": task, "kind": "number", "rule": {"mode": "exact", "round": None}})
+    _submit(client, ident, "correct")
+    repos = client.app.state.repos
+    with repos.chapters._factory() as session:
+        result_id = session.scalar(select(ExerciseResultRow.id))
+        session.execute(text("update exercise_results set task=:broken where id=:id"), {"broken": "{PRIVATE_BAD_JSON", "id": result_id})
+        session.commit()
+    with caplog.at_level("WARNING"):
+        assert repos.exercise_results.latest(client.user["id"], COURSE_ID, {CHAPTER_ID: 1}) == []
+    assert any(r.message == "exercise_result_unreadable" and r.exercise_result_id == result_id for r in caplog.records)
+    assert all("PRIVATE_BAD_JSON" not in repr(r.__dict__) for r in caplog.records)
+
+
+def test_revision_scope_applies_material_label_and_overrides(make_client):
+    from app.db.models import ChapterRow
+    from app.services.chapters import CurriculumCache
+    from app.services.revision import RevisionService
+    client, _ = make_client(FakeLLM([]))
+    ident = _presentation(client, mode="revision")
+    _submit(client, ident, "correct")
+    repos = client.app.state.repos
+    with repos.chapters._factory() as session:
+        chapter = session.get(ChapterRow, CHAPTER_ID)
+        chapter.pack = chapter.pack.replace("#### 6.1.1\n", "#### 6.1.1\n**Rappel:** Revoir\n", 1)
+        result = session.scalar(select(ExerciseResultRow))
+        result.exercise_ref = "6.1.1 a)"
+        session.commit()
+    course = repos.courses.get_owned(client.user["id"], COURSE_ID)
+    service = RevisionService(repos, client.app.state.settings, CurriculumCache())
+    conversation = repos.conversations.live_revision(client.user["id"], COURSE_ID)
+    def checked():
+        scope = service.open_revision(client.user["id"], course, conversation.id).scope
+        return next(iter(scope.checked.values()))[0]
+    assert checked().review and checked().review_source == "material"
+    repos.exercise_label_overrides.set(client.user["id"], COURSE_ID, CHAPTER_ID, 1, "6.1.1 a)", False)
+    assert not checked().review and checked().review_source == "student"
+    repos.exercise_label_overrides.set(client.user["id"], COURSE_ID, CHAPTER_ID, 1, "6.1.1 a)", None)
+    assert checked().review and checked().review_source == "material"

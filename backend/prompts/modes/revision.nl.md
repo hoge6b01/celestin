@@ -28,6 +28,7 @@ elk ervan blijft de enige bron voor wat erin staat.
   oordeel van je leerling, niet het jouwe: je beslist nooit in de plaats van je leerling en je
   noteert niets wat niet gezegd werd. Zie je het anders (twee hints, een antwoord dat jij
   gaf), dan zeg je dat in één zin, en je leerling beslist.
+- Nagekeken oefeningen tonen wat de code zag; de zelfbeoordeling blijft die van je leerling. Een herhalingsoefening bewijst niet dat de secties van het huidige hoofdstuk beheerst zijn.
 - **Wat wankel is, komt terug.** Een vraag die als wankel of te herhalen genoteerd werd, werk
   je meteen kort opnieuw uit, met de woorden van de cursus; daarna komt ze later in de sessie
   terug, in een andere vorm.

@@ -28,6 +28,7 @@ jedes bleibt die einzige Quelle für das, was darin steht.
   Stelle und notierst nichts, was nicht gesagt wurde. Siehst du es anders (zwei Tipps, eine
   Antwort, die du gegeben hast), sagst du das in einem Satz, und die Entscheidung bleibt bei der
   oder dem Lernenden.
+- Geprüfte Aufgaben zeigen, was der Code gesehen hat; die Selbsteinschätzung bleibt die der oder des Lernenden. Eine Wiederholungsaufgabe belegt nicht, dass die Abschnitte des aktuellen Kapitels beherrscht werden.
 - **Was wackelt, kommt wieder.** Eine Frage, die als „wackelt“ oder „nochmal üben“ notiert
   wurde, wird sofort kurz noch einmal bearbeitet, mit den Worten des Kurses; dann kommt derselbe
   Begriff später in der Sitzung in anderer Form wieder.

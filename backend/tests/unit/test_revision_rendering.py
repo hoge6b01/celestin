@@ -172,3 +172,32 @@ def test_the_state_message_follows_the_course_language(language: str, words: tup
 )
 def test_the_tally_is_one_line_from_the_counts(language: str, expected: str) -> None:
     assert curriculum_render.revision_tally({"solid": 1, "shaky": 2, "todo": 0}, language) == expected  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("language,normal,review,verdict", [
+    ("fr", "Exercices vérifiés", "Rappel", "correct"),
+    ("en", "Checked exercises", "Review", "correct"),
+    ("nl", "Nagekeken oefeningen", "Herhaling", "juist"),
+    ("de", "Geprüfte Aufgaben", "Wiederholung", "stimmt"),
+])
+def test_checked_results_grouped_per_section_and_capped(language, normal, review, verdict):
+    from app.domain.revision import CheckedExercise
+    scope = _scope(language)
+    chapter = replace(scope.chapters[0], pack="PRIVATE_ANSWER PRIVATE_KEY")
+    section = chapter.curriculum.sections[0]
+    at = datetime(2026, 11, 28, tzinfo=UTC)
+    entries = tuple(CheckedExercise(chapter.id, section.id, f"6.1.{n}", None, "correct", "material", at,
+                                    review=n == 2) for n in range(1, 7))
+    text = curriculum_render.revision_state((chapter, *scope.chapters[1:]), {}, {}, None, language,
+                                             checked={(chapter.id, section.id): entries})
+    assert normal in text and review in text and verdict in text
+    assert all(f"6.1.{n}" in text for n in range(1, 6)) and "6.1.6" not in text
+    assert text.index("6.1.1") < text.index("6.1.3")
+    assert "6.1.2" in next(line for line in text.splitlines() if review in line)
+    assert "PRIVATE_ANSWER" not in text and "PRIVATE_KEY" not in text
+
+
+def test_empty_checked_is_byte_identical():
+    scope = _scope("fr")
+    original = curriculum_render.revision_state(scope.chapters, {}, {}, None, "fr")
+    assert curriculum_render.revision_state(scope.chapters, {}, {}, None, "fr", checked={}) == original
