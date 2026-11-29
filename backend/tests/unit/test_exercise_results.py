@@ -235,3 +235,22 @@ def test_revision_override_on_exercise_applies_to_both_parts(make_client):
     checked = [item for group in scope.checked.values() for item in group]
     assert {item.exercise_ref for item in checked} == {"6.1.1 a)", "6.1.1 b)"}
     assert all(item.review and item.review_source == "student" for item in checked)
+
+
+def test_review_label_validates_headings_without_rechecking_keys(make_client, monkeypatch):
+    from app.services.chapters import CurriculumCache
+    from app.services.revision import RevisionService
+    import app.domain.pack as pack_module
+    import app.services.chapters as chapters_module
+    client, _ = make_client(FakeLLM([]))
+    repos = client.app.state.repos
+    course = repos.courses.get_owned(client.user["id"], COURSE_ID)
+    service = RevisionService(repos, client.app.state.settings, CurriculumCache())
+    def forbid(*args, **kwargs):
+        raise AssertionError("keys must not be recomputed")
+    monkeypatch.setattr(pack_module, "index_pack", forbid)
+    monkeypatch.setattr(chapters_module, "parse_pack", forbid)
+    service.set_review_label(client.user["id"], course, CHAPTER_ID, "6.1.1 a)", True)
+    assert repos.exercise_label_overrides.current(client.user["id"], COURSE_ID, {CHAPTER_ID: 1}) == {(CHAPTER_ID, "6.1.1"): True}
+    with pytest.raises(ValueError):
+        service.set_review_label(client.user["id"], course, CHAPTER_ID, "6.9.9", True)

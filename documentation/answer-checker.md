@@ -1,10 +1,9 @@
-# Answer checker (spec 023a)
+# Answer checker (spec 023a and 023b)
 
 The answer checker gives a learner a deterministic result on a bound exercise or choice card. The
 result and its source are shown on the board; the tutor may explain them, but cannot decide them.
 It runs in the text parcours and révision. Discussion choices remain ordinary unbound selections;
-voice checking, chat answer candidates (023c), and a checked-exercise bilan with review-label
-overrides (023b) are planned, not implemented.
+voice checking and chat answer candidates (023c) are planned, not implemented.
 
 ## Keys in the pack
 
@@ -34,7 +33,9 @@ solutions; it does not invent a missing answer or calculate one as a replacement
 
 `display_board` may receive `check.exercise`, an exact pack reference, or `check.task`, a supported
 compute/solve variant. `services/tools/bind.py` resolves the exercise in the current parcours section
-or unambiguous révision scope. For a material exercise it cuts the original statement from the pack
+or révision scope. In a multi-chapter révision `check.chapter` identifies the course chapter;
+`check.section` disambiguates its covering section. A variant needs both unless only one section
+is in scope; parcours ignores these fields. For a material exercise it cuts the original statement from the pack
 without the solution or key; interleaved per-part solutions stop only the current part, so the next
 part retains the shared introduction and its own statement. For a supported task it builds the
 statement and key deterministically.
@@ -56,6 +57,29 @@ written together under the conversation guard. Repeating an identical request ID
 result; changing its payload conflicts. A busy conversation can be retried with the same ID. A
 subsequent message-less tutor turn reads the stored submission in the course language; a failed
 turn does not erase the stored result.
+
+## Révision record and review labels (023b)
+
+A new révision submission with a recordable verdict writes `exercise_results` in the same
+transaction as the submission and transcript. Retries with the same request id do not duplicate it;
+older submissions are not backfilled. A result belongs to the chapter's content version. Current
+versions are read; deletion cascades from the submission, user, course or chapter, while deleting a
+conversation leaves the result with a null conversation id. Results never change the student's
+`revision_results` self-assessment or progress. Parcours submissions stay in their transcript.
+
+Materials can explicitly mark an exercise after its heading using `**Rappel:**`, `**Review:**`,
+`**Herhaling:**` or `**Wiederholung:**`, followed by the material's own 1–60 character text. The
+mark applies to all parts and never appears in a card statement. Invalid labels are repaired during
+authoring or dropped without a verification item; the pack editor rejects them. Nothing is inferred.
+The student can override a label in the Bilan, per exercise number and current content version;
+clearing the override restores the material label. A progress reset keeps it; changing the pack
+leaves the old version's override behind. Variants cannot be labelled.
+
+The revision state message shows the latest checked results per section, newest first, at most five
+per section, with review exercises in their own group. The Bilan shows all, with verdict, source and
+date and controls to correct pack labels. Neither view exposes answers or keys. The label endpoint
+is `PUT /api/courses/{course_id}/revision/labels`, with `chapter_id`, `exercise` and `review` (boolean
+or null to clear); part references normalize to the exercise number.
 
 ## Results and limits
 

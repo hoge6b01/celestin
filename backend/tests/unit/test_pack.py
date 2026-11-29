@@ -196,3 +196,11 @@ def test_german_review_mark_is_preserved_in_pack_index():
     pack = pack.replace("#### 6.1.1\n", "#### 6.1.1\n**Wiederholung:** Kannst du das noch?\n", 1)
     index, issues = index_pack(pack, german_template)
     assert not issues and index.labels == {"6.1.1": "Kannst du das noch?"}
+
+
+def test_exercise_headings_follow_exercise_section_and_ignore_fences():
+    from app.domain.pack import exercise_headings
+    pack = ("## 6. Exercises\n### 6.1 Topic\n#### 6.1.1 First\n"
+            "```\n#### 6.1.9 Hidden\n```\n#### 6.1.2 Second\n"
+            "### 7.1 Wrong\n#### 7.1.1 Wrong\n## 7. Other\n#### 6.1.3 Outside\n")
+    assert exercise_headings(pack, 6) == frozenset({"6.1.1", "6.1.2"})

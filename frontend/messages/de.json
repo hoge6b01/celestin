@@ -419,7 +419,7 @@
   "revision_outcome_todo": "Nochmal üben",
   "revision_bilan": "Rückblick",
   "revision_bilan_title": "Rückblick auf die Wiederholung",
-  "revision_bilan_lead": "Das sind deine eigenen Ergebnisse: Nach jeder Frage hast du gesagt, wie es lief.",
+  "revision_bilan_lead": "Deine Einschätzungen hast du nach jeder Frage selbst gegeben. Bei „Geprüfte Aufgaben“ steht, was die automatische Prüfung ergeben hat.",
   "revision_not_tested": "noch nicht abgefragt",
   "revision_section_todo": "noch nicht bearbeitet",
   "revision_noted_on": "notiert am {date}",
@@ -970,6 +970,6 @@
   "revision_mark_review": "Als Wiederholung markieren",
   "revision_unmark_review": "Wiederholungsmarkierung entfernen",
   "revision_reset_review": "Wie im Material",
-  "revision_checked_lead": "Deine Selbsteinschätzungen sind deine eigenen; geprüfte Aufgaben zeigen, was der Code gesehen hat.",
-  "revision_label_failed": "Die Markierung konnte nicht geändert werden."
+  "revision_label_failed": "Die Markierung konnte nicht geändert werden.",
+  "revision_exercise_ref": "Aufgabe {ref}"
 }

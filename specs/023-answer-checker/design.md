@@ -347,16 +347,19 @@ tables.
 - `prompts/authoring/pack.<lang>.md`: copy, never compute; rules only as requirements §1.3; tasks
   only in the two forms; textbook references in headings (`#### 6.1.2 (S. 128, Nr. 11)`), appendix
   solutions joined by page, number and letter, answer pools never keys or statements, figure marks
-  kept, explicit review labels kept (023b reads them).
+  kept, and explicit review labels preserved in the 023b label-line syntax.
 - Repair: key issues repaired like other issues (bounded); left-over key issues → the runner drops
   those lines and appends one §7 item each (`DROPPED_KEY[lang]`). `needs_review` is not an issue.
-  `authoring_stage` logs `keys`, `keys_dropped`, `keys_needs_review`.
+  `authoring_stage` logs `keys`, `keys_dropped`, `keys_needs_review`, and `labels_dropped` when
+  labels are dropped; unresolved label lines are dropped without a §7 item.
 - Pack editor (`PUT …/pack`): the same `index_pack`; key issues are `422 content_invalid`.
 
 ### 3.14 Chapters and caches (023a)
 
 `LessonChapter.keys` and `RevisionChapter.keys: Mapping[ExerciseRef, PackKey]`, parsed with the
 curriculum by `CurriculumCache` per (chapter id, content version), task recomputation included.
+023b also caches labels and a heading-only exercise index per chapter version; label corrections
+validate against the latter without re-evaluating keys.
 
 ### 3.15 Frontend (023a unless marked)
 
@@ -437,7 +440,7 @@ curriculum by `CurriculumCache` per (chapter id, content version), task recomput
 - A failed tutor turn after a submission leaves the stored verdict intact.
 - Old stored cards and entries stay readable; legacy choice fields are ignored.
 
-## 6. Testing strategy (023a; 023b/c extend it)
+## 6. Testing strategy (023a and 023b; 023c extends it)
 
 - **Case tables** `answer_cases.json` per kind × language: exactness (`5`/`5,0`/`5,4`), rules
   (`≈ 3,84 cm` vs `3,8`/`3,84`/`3,842 cm`, `round -1`, `±t`), vague rounding → undecided, exact units
@@ -463,6 +466,11 @@ curriculum by `CurriculumCache` per (chapter id, content version), task recomput
   submission entries, language sweeps.
 - Real-model probes (not in pytest, cost money): run and recorded separately.
 
+- **023b:** binding across colliding chapter references, label parsing and repair, cached labels,
+  migration upgrade/downgrade, atomic result and idempotent retry, current-version reads and
+  cascade rules, override ownership and whole-exercise normalization, empty-state byte stability,
+  four-language state pins, accessible Bilan controls and two-chapter Playwright coverage.
+
 ## 7. Performance
 
 No model call for a verdict; `check` bounded by 3.6's limits and a 50 ms budget; keys parsed once
@@ -482,7 +490,9 @@ card's verdict is authoritative.
 
 - `exercise_bound` / `exercise_unbound` (ids, mode, status or reason); `turn_stored` (ids count).
 - `answer_checked` (ids, kind, verdict, basis, ms) / `answer_refused` (reason).
-- `authoring_stage`: `keys`, `keys_dropped`, `keys_needs_review`.
+- `authoring_stage`: `keys`, `keys_dropped`, `keys_needs_review`, and `labels_dropped` when nonzero.
+- `exercise_result_unreadable` records only the result id; the unreadable result is skipped.
+- Never log answers, keys, review-label words, task text or material text.
 
 ## 10. Before planning each stage
 

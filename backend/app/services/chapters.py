@@ -20,6 +20,7 @@ from app.domain.answers.keys import PackKey, parse_pack
 from app.domain.curriculum import Curriculum, curriculum_from_json
 from app.domain.errors import ChapterNotReady, ChapterUnavailable
 from app.domain.language import DEFAULT_COURSE_LANGUAGE, CourseLanguage
+from app.domain.pack import exercise_headings
 from app.domain.subject import Subject
 from app.services.prompts import PromptLibrary
 
@@ -32,6 +33,7 @@ class CurriculumCache:
         self._prompts = prompts or PromptLibrary(Path(__file__).resolve().parents[2] / "prompts")
         self._items: OrderedDict[tuple[str, int], Curriculum] = OrderedDict()
         self._keys: OrderedDict[tuple[str, int, int], tuple[Mapping[str, PackKey], Mapping[str, str]]] = OrderedDict()
+        self._exercise_refs: OrderedDict[tuple[str, int, int], frozenset[str]] = OrderedDict()
         self._lock = Lock()  # routes read it from the threadpool
 
     def get(
@@ -55,6 +57,20 @@ class CurriculumCache:
 
     def exercises_section(self, subject: Subject, language: CourseLanguage) -> int:
         return self.template(subject, language).exercises_section
+
+    def get_exercise_refs(self, chapter_id: str, version: int, pack: str, exercises_section: int) -> frozenset[str]:
+        cache_key = (chapter_id, version, exercises_section)
+        with self._lock:
+            cached = self._exercise_refs.get(cache_key)
+            if cached is not None:
+                self._exercise_refs.move_to_end(cache_key)
+                return cached
+        refs = exercise_headings(pack, exercises_section)
+        with self._lock:
+            self._exercise_refs[cache_key] = refs
+            while len(self._exercise_refs) > self._size:
+                self._exercise_refs.popitem(last=False)
+        return refs
 
     def get_pack_data(self, chapter_id: str, version: int, pack: str, language: CourseLanguage,
                  exercises_section: int) -> tuple[Mapping[str, PackKey], Mapping[str, str]]:

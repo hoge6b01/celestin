@@ -452,7 +452,9 @@ describe("the « Bilan »", () => {
   it("shows each section's latest result and date, or that it was not tested, and the ways to work on it", async () => {
     mount();
     const sheet = await openBilan();
-    expect(within(sheet).getByText(/ce sont tes propres bilans/i)).toBeTruthy();
+    expect(
+      within(sheet).getByText(/après chaque question, tu as donné ta propre évaluation/i),
+    ).toBeTruthy();
     // Only the révision's chapters.
     expect(within(sheet).getByText("Les suites")).toBeTruthy();
     expect(within(sheet).queryByText("Les vecteurs")).toBeNull();
@@ -656,6 +658,17 @@ it("shows checked and review exercises and lets the learner change a label", asy
     {
       chapter_id: "h1",
       section_id: "s1",
+      exercise_ref: "6.1.2 b)",
+      task_text: null,
+      verdict: "correct",
+      basis: "material",
+      review: false,
+      review_source: null,
+      at: NOTED_AT,
+    },
+    {
+      chapter_id: "h1",
+      section_id: "s1",
       exercise_ref: null,
       task_text: "Calcule 2x",
       verdict: "incorrect",
@@ -679,18 +692,23 @@ it("shows checked and review exercises and lets the learner change a label", asy
   const sheet = await screen.findByRole("dialog", { name: "Bilan de la révision" });
   expect(within(sheet).getByText("Exercices vérifiés")).toBeTruthy();
   expect(within(sheet).getByText("Exercices de rappel")).toBeTruthy();
-  expect(within(sheet).getByText("✓").parentElement?.className).toContain("--success");
+  expect(within(sheet).getAllByText("✓")[0]?.parentElement?.className).toContain("--success");
   expect(within(sheet).getByText("✗").parentElement?.className).toContain("--destructive");
   expect(within(sheet).getByText("Calcule 2x")).toBeTruthy();
-  fireEvent.click(within(sheet).getByRole("button", { name: /Marquer comme rappel: 6.1.2 a\)/ }));
+  const mark = within(sheet).getAllByRole("button", {
+    name: "Marquer comme rappel: Exercice 6.1.2",
+  });
+  expect(mark).toHaveLength(1);
+  expect(mark[0]?.textContent).toContain("Exercice 6.1.2");
+  fireEvent.click(mark[0]!);
   await waitFor(() =>
-    expect(label).toHaveBeenCalledWith({ chapter_id: "h1", exercise: "6.1.2 a)", review: true }),
+    expect(label).toHaveBeenCalledWith({ chapter_id: "h1", exercise: "6.1.2", review: true }),
   );
   const reset = await within(sheet).findByRole("button", {
-    name: /Comme dans le matériel: 6.1.2 a\)/,
+    name: "Comme dans le matériel: Exercice 6.1.2",
   });
   fireEvent.click(reset);
   await waitFor(() =>
-    expect(label).toHaveBeenCalledWith({ chapter_id: "h1", exercise: "6.1.2 a)", review: null }),
+    expect(label).toHaveBeenCalledWith({ chapter_id: "h1", exercise: "6.1.2", review: null }),
   );
 });

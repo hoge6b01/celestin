@@ -576,6 +576,8 @@ function useSession(options: ParcoursSessionOptions | TransportSessionOptions) {
   }));
   const [status, setStatus] = useState<SessionStatus>("idle");
   const stateRef = useRef(state);
+  const onSubmissionRef = useRef(options.onSubmission);
+  onSubmissionRef.current = options.onSubmission;
 
   /** Every change goes through here: the ref is the truth, React follows. A
    *  synchronous reader (the voice tool queue) then never sees a stale state. */
@@ -720,7 +722,7 @@ function useSession(options: ParcoursSessionOptions | TransportSessionOptions) {
           }
         }
         apply((prev) => applySubmission(prev, { ...result, answer }));
-        options.onSubmission?.();
+        onSubmissionRef.current?.();
         submittingRef.current = false;
         await run({ message: null }, stateRef.current.history.length);
       } catch (error) {
@@ -729,7 +731,7 @@ function useSession(options: ParcoursSessionOptions | TransportSessionOptions) {
         throw error;
       }
     },
-    [apply, run, options.onSubmission],
+    [apply, run],
   );
 
   /** The learner stops the turn. In the parcours what she kept of it is reported (018

@@ -29,10 +29,10 @@ stored-conversation machinery as a discussion ([discussion.md](./discussion.md))
   over it the start is refused `422 revision_too_large` and the student picks fewer chapters.
 - **D3 — self-assessment and checked answers.** `record_result` stores only the student's own
   assessment (`solid`, `shaky`, `todo`); Célestin does not decide it. Spec 023a additionally checks
-  eligible bound cards mechanically and shows a verdict with its source. A checked submission does
-  not automatically become a `revision_results` self-assessment. The tutor still shows the course
-  wording when the question is settled and asks for the student's assessment. The checked-exercise
-  bilan and per-exercise results are planned for 023b. See [answer-checker.md](./answer-checker.md).
+  eligible bound cards mechanically and shows a verdict with its source. Spec 023b records each
+  new recordable révision verdict per exercise in `exercise_results`, separately from the student's
+  `revision_results` self-assessment. The tutor still shows the course wording when the question is
+  settled and asks for the student's assessment. See [answer-checker.md](./answer-checker.md).
 - **D4 — nothing here moves the path.** The two locks of a discussion: no section tool is declared
   (and `registry.execute` refuses one), and the turn context has no progress store (`save=None`). A
   révision *reads* each chapter's progress (done, skipped, never done) and the results to decide what
@@ -44,7 +44,7 @@ stored-conversation machinery as a discussion ([discussion.md](./discussion.md))
 - **D6 — one live révision per student and course.** « Nouvelle révision » closes it (`replaced`) and
   starts another with a new choice. A révision one of whose chapters changed version, no longer
   reads, or was deleted is closed `content_changed`, lazily, the next time it is read. A stopped or
-  failed turn stores nothing (the discussion's policy), and that includes its results: `record_result`
+  failed turn stores nothing (the discussion's policy), including its self-assessments: `record_result`
   notes in the turn's memory, and the results are written with the transcript, in one transaction,
   when the turn ends, so a result never exists without its stored call. The caps are the
   discussion's; at most `REVISION_SESSIONS_PER_DAY` (10) révisions start per student and day.
@@ -136,7 +136,8 @@ results — every révision's and this one's — in one query.
 4. The trailing state message (`revision_state`): the date and time; per chosen chapter its done,
    skipped (« passées, jamais travaillées avec toi ») and never-done sections (an active section that
    is not done counts as never done); the latest self-assessment per section with its date, from
-   every révision of the course at the current content versions; this révision's tally.
+   every révision of the course at the current content versions; the latest checked exercises,
+   capped at five per section with review exercises grouped separately; this révision's tally.
 
 The French rendering is the reference (`modes/revision.fr.md` follows the spec's text, with « ton
 élève » for the student throughout); the English and Dutch files say the same in their register, with
@@ -217,12 +218,13 @@ révision : 1 acquis, 2 fragile(s), 0 à revoir (3 section(s) notée(s)). »
 
 ## Routes
 
-All three require the signed-in student who owns the course (`owned_course`: `404`, never `403`).
+All four require the signed-in student who owns the course (`owned_course`: `404`, never `403`).
 
 | Route | Body | Answer |
 |---|---|---|
-| `GET /api/courses/{c}/revision` | — | `{revision, chapters, results}`; `Cache-Control: no-store`; a pure read apart from the lazy `content_changed` close |
-| `POST /api/courses/{c}/revision` | `{chapter_ids}` | `201 {revision, chapters, results}`, the GET's body with the new révision, built from the chapters the start read; closes the live one as `replaced` |
+| `GET /api/courses/{c}/revision` | — | `{revision, chapters, results, checked}`; `Cache-Control: no-store`; a pure read apart from the lazy `content_changed` close |
+| `POST /api/courses/{c}/revision` | `{chapter_ids}` | `201 {revision, chapters, results, checked}`, the GET's body with the new révision, built from the chapters the start read; closes the live one as `replaced` |
+| `PUT /api/courses/{c}/revision/labels` | `{chapter_id, exercise, review}` | `204`; true/false sets a per-exercise correction, null clears it |
 | `POST /api/revision/turn` | `{course_id, revision_id, message}` | SSE: the same events plus `revision.result`; `AiReady` (`503 ai_not_configured` without a provider) |
 
 ```jsonc
@@ -234,7 +236,10 @@ All three require the signed-in student who owns the course (`owned_course`: `40
                   "section_count": 9, "done_count": 4, "skipped_count": 1,
                   "sections": [ { "id": "…", "index": 1, "kind": "teach", "title": "…",
                                   "state": "done" | "skipped" | "todo" } ] } ],   // every chapter, course order
-  "results": [ { "chapter_id": "…", "section_id": "…", "outcome": "shaky", "at": "…" } ] }
+  "results": [ { "chapter_id": "…", "section_id": "…", "outcome": "shaky", "at": "…" } ],
+  "checked": [ { "chapter_id": "…", "section_id": "…", "exercise_ref": "6.1.1" | null,
+                 "task_text": null | "…", "verdict": "correct", "basis": "material",
+                 "review": false, "review_source": null | "material" | "student", "at": "…" } ] }
 ```
 
 A section's beats, exercise pools, goal and `done_when` never cross this wire (a test sweeps the body).
@@ -246,6 +251,7 @@ Failures:
 | `chapter_ids` empty | `422 revision_no_chapter` |
 | a chapter not in the course (another course's, another student's, unknown) | `404 not_found` |
 | a chosen chapter without content | `409 chapter_not_ready` |
+| a label ref that is unknown or a variant | `422` |
 | the chosen packs over `REVISION_MAX_PACK_CHARS` | `422 revision_too_large` (nothing is replaced) |
 | past `REVISION_SESSIONS_PER_DAY` | `429 revision_quota` |
 | a turn naming an unknown révision, another student's, another course's, or a discussion | `404` |
@@ -299,14 +305,15 @@ The tutor header holds « Bilan » and « Nouvelle révision ». The latter conf
 
 **The record, live.** The SSE event `revision.result` (`{chapter_id, section_id, outcome, marker}`) goes through the shared reducer. It appends the server's marker to the transcript, so the student sees everything recorded about them, and adds the result to the session's `results`. A stored `record_result` entry carries the same three fields beside the model's own `arguments`, and `sessionFromEntries` replays it through the same reducer, so a restored révision and a live one show the same transcript and board; the restored session's `results` start empty, since the stored ones are in the server's read, and hold only what is noted live.
 
-**The « Bilan ».** A sheet (`revision-bilan.tsx`), opening from the right on a computer and from the bottom on a phone. A first line says these are the student's own assessments. Then, per chapter of the révision (number, title in the course's language), each section shows:
+**The « Bilan ».** A sheet (`revision-bilan.tsx`), opening from the right on a computer and from the bottom on a phone. The introduction distinguishes the student's own assessments from automatic checks. Then, per chapter of the révision (number, title in the course's language), each section shows:
 
 - its number and kind badge (`SectionLabel`) and its title;
 - its latest self-assessment as a chip (acquis green, fragile amber, à revoir red, always with the word) and « noté le <date> », or « pas encore testée »;
+- the latest checked results per exercise with source and date, review exercises in a separate group and pack-label controls;
 - where its path stands when that helps: « passée » for a skipped section, « pas encore faite » for one never done;
 - a link to the chapter's parcours and, once the section is done, a link to its cahier at `…/notebook#<section_id>`.
 
-The latest result per section is `latestResults`: the server's `results` with the session's `results` (what was noted on this page since) laid over it, dated today. A result therefore shows the moment Célestin records it, and the sheet never recomputes or interprets one.
+The latest result per section is `latestResults`: the server's `results` with the session's `results` (what was noted on this page since) laid over it, dated today. A self-assessment therefore shows the moment Célestin records it, and the sheet never recomputes or interprets one. Checked results are reloaded after a submission.
 
 Known gap, shared with the section markers of the parcours: a transcript marker is interface-language text without a `lang` attribute, and « noté : fragile · 2. Titre » embeds the section's title, which is in the course's language.
 
@@ -326,3 +333,18 @@ Before spec 023a, checked in a browser against the real model on 15 November 202
    results of the old content are gone from the « Bilan ».
 7. `select count(*) from progress` and its rows are unchanged by all of it; `select * from
    revision_results` holds the sections and words noted, nothing else.
+
+
+## Checked exercises and review labels (spec 023b)
+
+The Bilan shows the latest checked result per exercise and section, with its source and date,
+separately from self-assessment. Explicit review exercises form their own group; students can mark,
+unmark or restore the material label for an entire pack exercise. Part references share the
+exercise's correction, and variants cannot be labelled. After submission or correction the page
+refetches the record. The next révision's state includes at most five latest results per section;
+the Bilan includes all. A result does not establish mastery of the section or alter progress.
+
+Both the checked record and overrides are read at the chapter's current content version; changing
+the pack leaves earlier versions behind. Resetting progress preserves the overrides. Results are
+written atomically with recordable révision submissions, with no import of older submissions.
+See [answer-checker.md](./answer-checker.md) for binding, syntax and deletion rules.

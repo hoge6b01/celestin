@@ -240,15 +240,17 @@ test("Rückblick zeigt geprüfte Aufgaben und korrigiert die Wiederholungsmarkie
   const bilan = page.getByRole("dialog", { name: "Rückblick auf die Wiederholung" });
   const chapter = bilan.locator(`section[aria-labelledby="bilan-${account.second}"]`);
   await expect(chapter.getByText("Geprüfte Aufgaben", { exact: true })).toBeVisible();
-  await expect(chapter.getByText("6.1.1")).toBeVisible();
+  await expect(chapter.getByText("6.1.1", { exact: true })).toBeVisible();
   await expect(chapter.getByText("Die Antwort stimmt.")).toBeVisible();
   await expect(chapter.getByText("Grundlage: Lösung im Material.")).toBeVisible();
   await expect(chapter.getByText(/\d{1,2}\.\d{1,2}\.\d{4}/)).toBeVisible();
-  const mark = chapter.getByRole("button", { name: "Als Wiederholung markieren: 6.1.1" });
+  const mark = chapter.getByRole("button", { name: "Als Wiederholung markieren: Aufgabe 6.1.1" });
   await mark.focus();
   await expect(mark).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(chapter.getByText("Wiederholungsaufgaben", { exact: true })).toBeVisible();
-  await chapter.getByRole("button", { name: "Wiederholungsmarkierung entfernen: 6.1.1" }).click();
+  await chapter
+    .getByRole("button", { name: "Wiederholungsmarkierung entfernen: Aufgabe 6.1.1" })
+    .click();
   await expect(chapter.getByText("Geprüfte Aufgaben", { exact: true })).toBeVisible();
 });

@@ -187,6 +187,34 @@ def _wrong_language(expected: CourseLanguage, found: CourseLanguage) -> ContentI
     )
 
 
+
+def exercise_headings(markdown: str, exercises_section: int) -> frozenset[str]:
+    """Read exercise headings only; do not parse or evaluate material keys."""
+    found: set[str] = set()
+    section: int | None = None
+    subsection: tuple[int, int] | None = None
+    fenced = False
+    for line in markdown.splitlines():
+        if _FENCE.match(line):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        if match := _H4.match(line):
+            numbered = _H4_NUMBERED.match(match.group(1))
+            if numbered:
+                n, sub, number = (int(numbered.group(i)) for i in (1, 2, 3))
+                if section == exercises_section == n and subsection == (n, sub):
+                    found.add(f"{n}.{sub}.{number}")
+        elif match := _H3.match(line):
+            numbered = _H3_NUMBERED.match(match.group(1))
+            subsection = (int(numbered.group(1)), int(numbered.group(2))) if numbered else None
+        elif match := _H2.match(line):
+            numbered = _H2_NUMBERED.match(match.group(1))
+            section = int(numbered.group(1)) if numbered else None
+            subsection = None
+    return frozenset(found)
+
 def index_pack(
     markdown: str,
     template: PackTemplate,

@@ -779,6 +779,7 @@ _CHECKED_WORDS = by_language(
 )
 
 _CHECKED_QUOTE = by_language(fr="« {text} »", en="“{text}”", nl="“{text}”", de="„{text}“")
+_CHECKED_SECTION_SEPARATOR = by_language(fr=" : ", en=": ", nl=": ", de=": ")
 
 
 def revision_state(
@@ -836,7 +837,8 @@ def revision_state(
                         continue
                     rendered = [f"{item.exercise_ref or _CHECKED_QUOTE[language].format(text=item.task_text)} {cw['verdict'][item.verdict]} "
                                 f"({cw['basis'][item.basis]}, {_date(item.at, now, language)})" for item in group]
-                    groups[heading].append(_CHECKED_QUOTE[language].format(text=section.label) + ": " + "; ".join(rendered))
+                    separator = _CHECKED_SECTION_SEPARATOR[language]
+                    groups[heading].append(_CHECKED_QUOTE[language].format(text=section.label) + separator + "; ".join(rendered))
             for heading in ("normal", "review"):
                 if groups[heading]:
                     lines.append(cw[heading].format(items=" | ".join(groups[heading])))

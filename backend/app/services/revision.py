@@ -20,6 +20,7 @@ What the model reads takes the course language only; nothing here knows the inte
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
@@ -46,6 +47,7 @@ from app.domain.progress import Progress
 from app.domain.revision import OUTCOMES, CheckedExercise, NewResult, Outcome, Results, RevisionChapter, RevisionScope
 from app.services import conversations
 from app.services.chapters import CurriculumCache, to_lesson_chapter
+from app.services.tools.bind import normalise_exercise_ref
 
 log = logging.getLogger(__name__)
 
@@ -123,8 +125,9 @@ class RevisionService:
         by_id = {chapter.record.id: chapter for chapter in chapters if chapter.lesson is not None}
         checked: dict[tuple[str, str], list[CheckedExercise]] = {}
         for result in self._repos.exercise_results.latest(user_id, course.id, versions):
-            chapter = by_id[result.chapter_id]
-            assert chapter.lesson is not None
+            chapter = by_id.get(result.chapter_id)
+            if chapter is None or chapter.lesson is None:
+                continue
             if not any(section.id == result.section_id for section in chapter.lesson.curriculum.sections):
                 continue
             ref = result.exercise_ref
@@ -138,24 +141,20 @@ class RevisionService:
         return {key: tuple(items) for key, items in checked.items()}
 
     def set_review_label(self, user_id: str, course: CourseRecord, chapter_id: str, exercise: str, review: bool | None) -> None:
-        import re
-        from app.domain.errors import NotFound
-        from app.domain.pack import index_pack
-        from app.services.tools.bind import normalise_exercise_ref
-
         chapter = self._repos.chapters.get_owned(user_id, course.id, chapter_id)
         if chapter is None:
             raise NotFound()
-        lesson = to_lesson_chapter(chapter, self._curricula)
+        record = chapter.chapter
+        if not record.ready or record.pack is None:
+            raise ChapterNotReady()
         ref = normalise_exercise_ref(exercise)
         if not re.fullmatch(r"\d+\.\d+\.\d+(?: [a-z]\)(?: [a-z])?)?", ref, re.I):
             raise ValueError("invalid exercise")
         parent = ref.split()[0]
-        template = self._curricula.template(course.subject, course.language)
-        index, _ = index_pack(lesson.pack, template, self._settings.pack_max_chars)
-        if index is None or parent not in index.exercises:
+        section = self._curricula.exercises_section(course.subject, course.language)
+        if parent not in self._curricula.get_exercise_refs(record.id, record.content_version, record.pack, section):
             raise ValueError("unknown exercise")
-        self._repos.exercise_label_overrides.set(user_id, course.id, chapter_id, lesson.version, parent, review)
+        self._repos.exercise_label_overrides.set(user_id, course.id, chapter_id, record.content_version, parent, review)
 
     # ---------------------------------------------------------------- révisions
 

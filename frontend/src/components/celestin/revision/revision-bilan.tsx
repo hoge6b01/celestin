@@ -59,9 +59,7 @@ export function RevisionBilan({
       >
         <SheetHeader className="border-b border-border px-4 py-3 text-left">
           <SheetTitle className="text-base">{m.revision_bilan_title()}</SheetTitle>
-          <SheetDescription>
-            {m.revision_bilan_lead()} {m.revision_checked_lead()}
-          </SheetDescription>
+          <SheetDescription>{m.revision_bilan_lead()}</SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-4">
           {chapters.map((chapter) => (
@@ -167,6 +165,13 @@ function SectionResult({
                 <CheckedRow
                   key={`${item.exercise_ref ?? item.task_text}`}
                   item={item}
+                  showControls={
+                    Boolean(item.exercise_ref) &&
+                    checked.findIndex(
+                      (entry) =>
+                        entry.exercise_ref?.split(/\s+/)[0] === item.exercise_ref?.split(/\s+/)[0],
+                    ) === checked.indexOf(item)
+                  }
                   courseId={courseId}
                   onLabelsChanged={onLabelsChanged}
                 />
@@ -213,21 +218,25 @@ const BASES = {
 
 function CheckedRow({
   item,
+  showControls,
   courseId,
   onLabelsChanged,
 }: {
   item: CheckedExercise;
+  showControls: boolean;
   courseId: string;
   onLabelsChanged: () => Promise<void>;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
+  const exercise = item.exercise_ref?.split(/\s+/)[0];
+  const exerciseLabel = exercise ? m.revision_exercise_ref({ ref: exercise }) : "";
   const change = async (review: boolean | null) => {
-    if (!item.exercise_ref) return;
+    if (!exercise) return;
     setPending(true);
     setError(false);
     try {
-      await setReviewLabel(courseId, item.chapter_id, item.exercise_ref, review);
+      await setReviewLabel(courseId, item.chapter_id, exercise, review);
       await onLabelsChanged();
     } catch {
       setError(true);
@@ -253,26 +262,26 @@ function CheckedRow({
       <span className="text-muted-foreground">
         {BASES[item.basis]()} · {formatDate(item.at)}
       </span>
-      {item.exercise_ref && (
+      {showControls && exercise && (
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             disabled={pending}
             className={LINK}
-            aria-label={`${item.review ? m.revision_unmark_review() : m.revision_mark_review()}: ${item.exercise_ref}`}
+            aria-label={`${item.review ? m.revision_unmark_review() : m.revision_mark_review()}: ${exerciseLabel}`}
             onClick={() => void change(!item.review)}
           >
-            {item.review ? m.revision_unmark_review() : m.revision_mark_review()}
+            {item.review ? m.revision_unmark_review() : m.revision_mark_review()}: {exerciseLabel}
           </button>
           {item.review_source === "student" && (
             <button
               type="button"
               disabled={pending}
               className={LINK}
-              aria-label={`${m.revision_reset_review()}: ${item.exercise_ref}`}
+              aria-label={`${m.revision_reset_review()}: ${exerciseLabel}`}
               onClick={() => void change(null)}
             >
-              {m.revision_reset_review()}
+              {m.revision_reset_review()}: {exerciseLabel}
             </button>
           )}
         </div>

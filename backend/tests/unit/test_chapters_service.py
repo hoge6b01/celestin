@@ -100,3 +100,16 @@ def test_labels_share_versioned_key_cache():
     changed = pack.replace("À revoir", "Autre marque")
     assert to_lesson_chapter(owned(version=1, pack=changed), cache).labels == first.labels
     assert to_lesson_chapter(owned(version=2, pack=changed), cache).labels == {"6.1.1": "Autre marque"}
+
+
+def test_exercise_heading_cache_is_versioned_and_does_not_parse_keys(monkeypatch):
+    pack = "## 6. Exercises\n### 6.1 Topic\n#### 6.1.1 First\n**Clé:** number 4\n"
+    cache = CurriculumCache()
+    calls = []
+    real = module.exercise_headings
+    monkeypatch.setattr(module, "exercise_headings", lambda text, section: calls.append(section) or real(text, section))
+    monkeypatch.setattr(module, "parse_pack", lambda *args: pytest.fail("must not parse keys"))
+    assert cache.get_exercise_refs("chapter", 1, pack, 6) == {"6.1.1"}
+    assert cache.get_exercise_refs("chapter", 1, pack.replace("6.1.1", "6.1.2"), 6) == {"6.1.1"}
+    assert cache.get_exercise_refs("chapter", 2, pack.replace("6.1.1", "6.1.2"), 6) == {"6.1.2"}
+    assert calls == [6, 6]

@@ -3,7 +3,7 @@
 Plan for **stage 023b only**: requirements R5 (révision record per exercise, review labels), design
 §3.16, D10, D19, and the révision binding deferred from 023a (`tasks.md`, Deviations, phase 4).
 023a is complete (`tasks.md`). 023c (chat candidates) gets its own plan later.
-Branch: `feature/023-answer-checker`. Status: **plan approved by the owner (28.11.2026), D20–D24 accepted; phases 0–4 approved by the owner; phase 5 complete**.
+Branch: `feature/023-answer-checker`. Status: **plan approved by the owner (28.11.2026), D20–D24 accepted; phases 0–5 approved by the owner; phase 6 checks complete, owner walkthrough pending**.
 
 Rules for every phase (as 023a):
 - Backend `cd backend && uv run pytest -q`, frontend `npm run typecheck && npm run lint && npm test`
@@ -168,13 +168,19 @@ keyboard activation. Tests ran outside the sandbox.
 
 **Goal:** 023b documented and shipped locally. **Verify:** owner walkthrough on a Docker image.
 
-- [ ] 6.1 `documentation/answer-checker.md`, `documentation/revision.md`: binding in révision,
+- [x] 6.1 `documentation/answer-checker.md`, `documentation/revision.md`: binding in révision,
   labels, record, Bilan; `documentation/index.md` if a file is added. `specs/index.md`: 023b
   implemented.
-- [ ] 6.2 Full suites, migration tests, Playwright, `docker build` + `docker/smoke.sh`.
+- [x] 6.2 Full suites, migration tests, Playwright, `docker build` + `docker/smoke.sh`.
 - [ ] 6.3 Owner walkthrough (real model, German course): révision over two chapters, one pack
   exercise and one variant submitted, Rückblick shows both, one label corrected, the next
-  révision's opening mentions the checked exercises. Record the outcome here.
+  révision's opening mentions the checked exercises. The owner will perform this on an image built
+  by Claude; the technical test image below is not the walkthrough. Record the outcome here.
+
+Verification: backend suite 6456 passed, 15 skipped; migration tests 20 passed; frontend typecheck,
+lint (30 warnings) and 1885 tests passed; Playwright 7 passed. `docker build` of the local
+`celestin:023b-phase6` image succeeded and `docker/smoke.sh` passed on a free port after the default
+port 18080 was found occupied. No real-model walkthrough was run.
 
 ## Deviations
 
@@ -189,3 +195,7 @@ keyboard activation. Tests ran outside the sandbox.
 - Phase 5: D22 corrections now apply per exercise heading, including all parts, rather than per
   part reference; the owner requested this clarification (`decisions.md` §16). Four new checked
   state pins cover the newly specified quotation and grouping format.
+
+- Phase 6: the requested four-language Bilan introduction and exercise controls are recorded in
+  `decisions.md` §17; the French state pin changes for the requested spacing. Label validation now uses a versioned heading-only cache, without reparsing
+  keys; this replaces the phase-5 `index_pack` validation at the owner's request.

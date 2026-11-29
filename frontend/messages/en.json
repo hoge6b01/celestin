@@ -419,7 +419,7 @@
   "revision_outcome_todo": "To review",
   "revision_bilan": "Results",
   "revision_bilan_title": "Revision results",
-  "revision_bilan_lead": "These are your own results: after each question, you said how it went.",
+  "revision_bilan_lead": "You gave your own assessments after each question. “Checked exercises” shows the result of the automatic check.",
   "revision_not_tested": "not tested yet",
   "revision_section_todo": "not done yet",
   "revision_noted_on": "noted on {date}",
@@ -970,6 +970,6 @@
   "revision_mark_review": "Mark as review",
   "revision_unmark_review": "Remove review mark",
   "revision_reset_review": "As in the material",
-  "revision_checked_lead": "Your assessments are your own; checked exercises show what the code saw.",
-  "revision_label_failed": "Could not change this label."
+  "revision_label_failed": "Could not change this label.",
+  "revision_exercise_ref": "Exercise {ref}"
 }

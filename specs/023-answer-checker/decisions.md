@@ -244,3 +244,12 @@ recommendation:
 D22 is clarified: corrections are stored and looked up by the exercise heading number, not by a
 part reference. A correction to `6.1.2` applies to both `6.1.2 a)` and `6.1.2 b)`; a part reference
 submitted to the label endpoint is normalized to the parent exercise. Variants remain ineligible.
+
+
+## 17. Bilan introduction and exercise controls (owner, 29 November 2026)
+
+The Bilan has one introduction distinguishing the student's own assessments from the result of
+the automatic check; its German wording is « Deine Einschätzungen hast du nach jeder Frage selbst
+gegeben. Bei „Geprüfte Aufgaben“ steht, was die automatische Prüfung ergeben hat. » The other
+interface languages express the same distinction. Label controls identify the whole exercise, and
+appear once per exercise within a section, even when several parts have results.
