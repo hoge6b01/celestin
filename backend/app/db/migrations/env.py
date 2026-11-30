@@ -48,16 +48,22 @@ def _run(connection) -> None:  # noqa: ANN001
     # would erase dependent rows during the copy; validate them after the rebuild.
     sqlite = connection.dialect.name == "sqlite"
     if sqlite:
+        existing = set(connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall())
         connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
         connection.commit()
     try:
+        if sqlite:
+            # SQLite's driver does not begin a transaction for DDL by default.
+            # Include batch rebuilds and the revision update in the rollback.
+            connection.exec_driver_sql("BEGIN")
         context.configure(connection=connection, target_metadata=target_metadata, render_as_batch=True)
         with context.begin_transaction():
             context.run_migrations()
+            if sqlite:
+                violations = set(connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall())
+                if violations - existing:
+                    raise RuntimeError("migration introduced foreign key violations")
         if sqlite:
-            violations = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
-            if violations:
-                raise RuntimeError("migration left foreign key violations")
             connection.commit()
     finally:
         if sqlite:

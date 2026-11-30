@@ -189,6 +189,10 @@ the card → tutor turn.
 
 ## Deviations
 
+- Phase 3 changes the SQLite Alembic environment for all migrations: foreign keys are disabled
+  during batch rebuilds, then checked inside a transaction against the pre-existing violations.
+  New violations abort and roll back the migration; enforcement is restored afterward.
+
 - D28 describes ending after a proposal as tutor behaviour. The server enforces the stricter
   rule: after all calls in a model round have run, a successful proposal ends the turn without
   another model round. This intentionally preserves multiple proposals in the same round.

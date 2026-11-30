@@ -566,3 +566,42 @@ def test_chat_submission_migration_preserves_results_and_downgrades(tmp_path):
     command.upgrade(alembic_config(url), "0017")
     with engine.connect() as conn:
         assert conn.execute(text("select submission_id from exercise_results")).scalars().all() == ["a"]
+
+
+def test_head_upgrade_tolerates_existing_foreign_key_violation(tmp_path):
+    from sqlalchemy import text
+
+    url = f"sqlite:///{tmp_path / 'existing-orphan.db'}"
+    command.upgrade(alembic_config(url), "head")
+    engine = make_engine(url)
+    with engine.connect() as conn:
+        conn.exec_driver_sql("PRAGMA foreign_keys=OFF")
+        conn.execute(text("insert into exercise_presentations (id,user_id,course_id,chapter_id,section_id,mode,content_version,binding,status,created_at) values ('orphan','u','c','ch','s','parcours',1,'{}','material',CURRENT_TIMESTAMP)"))
+        conn.commit()
+    command.upgrade(alembic_config(url), "head")
+    with engine.connect() as conn:
+        assert conn.execute(text("select id from exercise_presentations")).scalars().all() == ["orphan"]
+        assert conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+
+
+def test_new_foreign_key_violation_rolls_back_migration(tmp_path, monkeypatch):
+    from sqlalchemy import inspect, text
+    from app.db.schema import current_revision
+
+    url = f"sqlite:///{tmp_path / 'new-orphan.db'}"
+    command.upgrade(alembic_config(url), "0016")
+    engine = make_engine(url)
+    original = MigrationContext.run_migrations
+
+    def add_orphan(self, **kwargs):
+        original(self, **kwargs)
+        self.connection.execute(text("insert into exercise_presentations (id,user_id,course_id,chapter_id,section_id,mode,content_version,binding,status,created_at) values ('orphan','u','c','ch','s','parcours',1,'{}','material',CURRENT_TIMESTAMP)"))
+
+    monkeypatch.setattr(MigrationContext, "run_migrations", add_orphan)
+    with pytest.raises(RuntimeError, match="introduced foreign key violations"):
+        command.upgrade(alembic_config(url), "head")
+    assert current_revision(engine) == "0016"
+    assert "message_id" not in {column["name"] for column in inspect(engine).get_columns("answer_submissions")}
+    with engine.connect() as conn:
+        assert conn.execute(text("select count(*) from exercise_presentations")).scalar_one() == 0
+        assert conn.exec_driver_sql("PRAGMA foreign_key_check").fetchall() == []
