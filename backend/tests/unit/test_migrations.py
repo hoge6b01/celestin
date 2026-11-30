@@ -531,3 +531,38 @@ def test_exercise_results_constraints_and_override_uniqueness(repos, db_engine):
     with db_engine.begin() as conn:
         conn.execute(text("delete from answer_submissions where id='a'"))
         assert conn.execute(text("select count(*) from exercise_results")).scalar_one() == 0
+
+
+def test_chat_submission_migration_preserves_results_and_downgrades(tmp_path):
+    from sqlalchemy import inspect, text
+    from sqlalchemy.exc import IntegrityError
+
+    url = f"sqlite:///{tmp_path / 'chat-submissions.db'}"
+    command.upgrade(alembic_config(url), "0016")
+    engine = make_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text("insert into users (id,email,name,password_hash,role,locale,enabled,created_at) values ('u','a@x.test','A','h','student','fr',1,CURRENT_TIMESTAMP)"))
+        conn.execute(text("insert into courses (id,user_id,name,subject,language,created_at,updated_at) values ('c','u','Math','mathematics','fr',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"))
+        conn.execute(text("insert into chapters (id,course_id,position,source_text,section_count,content_version,authoring_state,source_kind,pages_done,page_count,authoring_received_chars,created_at,updated_at) values ('ch','c',1,'',0,1,'idle','text',0,0,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"))
+        conn.execute(text("insert into exercise_presentations (id,user_id,course_id,chapter_id,section_id,mode,content_version,binding,status,created_at) values ('p','u','c','ch','s','revision',1,'{}','material',CURRENT_TIMESTAMP)"))
+        conn.execute(text("insert into answer_submissions (id,user_id,presentation_id,request_id,source,answer,verdict,basis,created_at) values ('a','u','p','r','card','1','correct','material',CURRENT_TIMESTAMP)"))
+        conn.execute(text("insert into exercise_results (submission_id,user_id,course_id,chapter_id,section_id,exercise_ref,kind,verdict,basis,content_version,created_at) values ('a','u','c','ch','s','1','number','correct','material',1,CURRENT_TIMESTAMP)"))
+    command.upgrade(alembic_config(url), "0017")
+    with engine.begin() as conn:
+        assert conn.execute(text("select submission_id from exercise_results")).scalars().all() == ["a"]
+        assert conn.execute(text("select message_id from answer_submissions where id='a'")).scalar_one() is None
+        conn.execute(text("insert into answer_submissions (id,user_id,presentation_id,request_id,source,message_id,answer,verdict,basis,created_at) values ('b','u','p','r2','chat','m','2','correct','material',CURRENT_TIMESTAMP)"))
+        conn.execute(text("insert into exercise_results (submission_id,user_id,course_id,chapter_id,section_id,exercise_ref,kind,verdict,basis,content_version,created_at) values ('b','u','c','ch','s','1','number','correct','material',1,CURRENT_TIMESTAMP)"))
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        conn.execute(text("update answer_submissions set message_id=:value where id='b'"), {"value": "x" * 65})
+    command.downgrade(alembic_config(url), "0016")
+    assert "message_id" not in {c["name"] for c in inspect(engine).get_columns("answer_submissions")}
+    with engine.connect() as conn:
+        assert conn.execute(text("select id from answer_submissions")).scalars().all() == ["a"]
+        assert conn.execute(text("select submission_id from exercise_results")).scalars().all() == ["a"]
+        assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
+    with pytest.raises(IntegrityError), engine.begin() as conn:
+        conn.execute(text("update answer_submissions set source='chat' where id='a'"))
+    command.upgrade(alembic_config(url), "0017")
+    with engine.connect() as conn:
+        assert conn.execute(text("select submission_id from exercise_results")).scalars().all() == ["a"]

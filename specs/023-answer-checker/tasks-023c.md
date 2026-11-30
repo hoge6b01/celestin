@@ -87,10 +87,10 @@ an eligible bound card. **Verify:** `uv run pytest tests/unit/test_propose_answe
 tests/unit/test_registry*.py tests/unit/test_bind.py -q`; a scripted stub turn calls
 `propose_answer` and the stream carries `answer.proposed`.
 
-- [ ] 2.1 D25: bound `display_board` output `{"exercise_id": id}`; `display_board` replay reads the
+- [x] 2.1 D25: bound `display_board` output `{"exercise_id": id}`; `display_board` replay reads the
   stored card's `exercise_id` (unbound and old cards replay `{"ok": true}` as today). Deliberate
   changes to transcripts/pins that contain a bound card's output; diff read.
-- [ ] 2.2 `services/tools/answer.py`: `ProposeAnswerArgs {exercise_id: str ≤ 64, answer: str 1–200}`
+- [x] 2.2 `services/tools/answer.py`: `ProposeAnswerArgs {exercise_id: str ≤ 64, answer: str 1–200}`
   (strict), handler per D26. `TurnContext` gains `learner_message: tuple[id, text] | None` set by
   both routes, and `eligible_exercise(exercise_id)` bound by the controller (presentation
   eligibility for this user and scope; unbound in tests → refused). Refusal texts `_WORDS` per
@@ -99,25 +99,20 @@ tests/unit/test_registry*.py tests/unit/test_bind.py -q`; a scripted stub turn c
   Tests: verbatim part accepted (NFC, whitespace); text not in message; empty/over 200;
   opening turn; after-submission turn; unknown, foreign, ineligible, other section, closed or
   capped révision, card from this same turn; four languages of every refusal.
-- [ ] 2.3 Registry: `propose_answer` appended last; `_MODE_TOOLS` parcours and révision;
+- [x] 2.3 Registry: `propose_answer` appended last; `_MODE_TOOLS` parcours and révision;
   `realtime_declarations` excludes it; `execute` refuses it in a voice context
   (`bind_checks=False`, or a new explicit `voice` flag if cleaner). French description in the
   declaration style; `TOOL_TEXT` rows empty unless a probe shows leaking.
   Deliberate pins: parcours and révision declarations (one appended tool), `system_text_sha*`;
   `board_declarations.json` and realtime pins otherwise unchanged; discussion unchanged.
-- [ ] 2.4 Event `AnswerProposedEvent {exercise_id, answer, message_id, marker}` in
+- [x] 2.4 Event `AnswerProposedEvent {exercise_id, answer, message_id, marker}` in
   `schemas/events.py`, `tool_events.event_of`, `entries_from_events` → `ToolEntry(name=
   "propose_answer", arguments={exercise_id, answer}, message_id=…)` (validator: only on that
   tool); `replay` answers the same short confirmation; `shown` returns the fields for the read
   view. Reports naming `propose_answer` refused (`reported_problem`).
   Tests: event ↔ entry round trip, replay, read view, report refusal, voice refusal.
 
-  Implementation prepared for review; full suites are pending Claude's review. Targeted unit
-  checks passed for the proposal, registry, record-result, catalog and bound-card output;
-  the full bind and integration runs timed out in the sandbox. The path declaration pin adds
-  only `propose_answer`; its previous entries and the board and realtime pins are unchanged.
-  Review fixes: 209 targeted tests passed in the sandbox, including the two tests that failed
-  in Claude's full run on `a75693d`. Full suites on the fixes remain pending.
+  Verification: full suites run by Claude, 30.11.2026: backend 6521 passed, 15 skipped; frontend 1889 passed. Approved by the owner.
 
 ## Phase 3 — Submission with `source: "chat"`
 
@@ -136,6 +131,11 @@ tests/unit/test_registry*.py tests/unit/test_bind.py -q`; a scripted stub turn c
   Tests: chat submission parcours and révision, missing/extra `message_id`, idempotent retry,
   conflicting retry, ineligible exercise, result row in révision, next-turn model input in four
   languages.
+
+  Implementation prepared for review. Sandbox checks: 76 migration, schema, history and result
+  tests passed; the migration integration suite passed (7 tests), as did the two direct checker
+  service cases. The `test_answers_route.py` run timed out without output; full suites and that
+  HTTP integration run remain for review. No pins changed.
 
 ## Phase 4 — Tutor prompts
 
@@ -193,6 +193,5 @@ the card → tutor turn.
   rule: after all calls in a model round have run, a successful proposal ends the turn without
   another model round. This intentionally preserves multiple proposals in the same round.
 
-- Phase 2 verification: the full targeted bind run and the scripted parcours/révision integration
-  run timed out in the sandbox without completing. Full suites and those integration checks remain
-  required; phase 2 is not marked complete.
+- Phase 3 verification: `test_answers_route.py` timed out without output in the sandbox; the
+  HTTP integration checks and full suites remain open. Phase 3 is not marked complete.

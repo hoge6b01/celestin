@@ -14,6 +14,6 @@ async def submit_answer(payload: AnswerRequest, user: StudentDep, repos: ReposDe
                         curricula: CurriculumCacheDep, settings: SettingsDep) -> AnswerResponse:
     service = AnswerService(repos, curricula, settings)
     result = await run_in_threadpool(service.submit, user.id, payload.exercise_id, payload.request_id,
-                                     payload.answer, payload.source)
+                                     payload.answer, payload.source, payload.message_id)
     return AnswerResponse(submission_id=result.id, exercise_id=result.presentation_id, verdict=result.verdict,
                           basis=result.basis, expected=result.expected, reason=result.reason)

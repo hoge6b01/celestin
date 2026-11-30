@@ -18,8 +18,8 @@ from app.services.chapters import CurriculumCache, to_lesson_chapter
 log = logging.getLogger(__name__)
 
 
-def _same_request(row: SubmissionRecord, exercise_id: str, answer: str, source: str) -> SubmissionRecord:
-    if (row.presentation_id, row.answer, row.source) != (exercise_id, answer, source):
+def _same_request(row: SubmissionRecord, exercise_id: str, answer: str, source: str, message_id: str | None) -> SubmissionRecord:
+    if (row.presentation_id, row.answer, row.source, row.message_id) != (exercise_id, answer, source, message_id):
         raise RequestConflict()
     return row
 
@@ -28,11 +28,12 @@ class AnswerService:
     def __init__(self, repos: Repositories, cache: CurriculumCache, settings: Settings) -> None:
         self._repos, self._cache, self._settings = repos, cache, settings
 
-    def submit(self, user_id: str, exercise_id: str, request_id: str, answer: str, source: str) -> SubmissionRecord:
+    def submit(self, user_id: str, exercise_id: str, request_id: str, answer: str, source: str,
+               message_id: str | None = None) -> SubmissionRecord:
         started = monotonic()
         try:
             if existing := self._repos.conversations.submission_by_request(user_id, request_id):
-                return _same_request(existing, exercise_id, answer, source)
+                return _same_request(existing, exercise_id, answer, source, message_id)
             presentation, live = self._repos.conversations.presentation_for_submission(user_id, exercise_id)
             owned = self._repos.chapters.get_owned(user_id, presentation.course_id, presentation.chapter_id)
             if owned is None or owned.chapter.content_version != presentation.content_version:
@@ -86,6 +87,7 @@ class AnswerService:
             result = self._repos.conversations.store_submission(
                 user_id, exercise_id, request_id, answer, source, checked, live.id, live.entry_count,
                 max_entries=self._settings.discussion_max_entries, max_chars=self._settings.discussion_max_chars,
+                message_id=message_id,
             )
             log.info("answer_checked", extra={"user_id": user_id, "exercise_id": exercise_id,
                 "submission_id": result.id, "kind": checked.kind, "verdict": result.verdict,

@@ -254,3 +254,38 @@ def test_review_label_validates_headings_without_rechecking_keys(make_client, mo
     assert repos.exercise_label_overrides.current(client.user["id"], COURSE_ID, {CHAPTER_ID: 1}) == {(CHAPTER_ID, "6.1.1"): True}
     with pytest.raises(ValueError):
         service.set_review_label(client.user["id"], course, CHAPTER_ID, "6.9.9", True)
+
+
+@pytest.mark.parametrize("mode", ["parcours", "revision"])
+def test_chat_submission_records_message_and_revision_result(make_client, mode):
+    from app.domain.errors import RequestConflict
+    client, _ = make_client(FakeLLM([]))
+    ident = _presentation(client, mode=mode)
+    repo = client.app.state.repos.conversations
+    _, live = repo.presentation_for_submission(client.user["id"], ident)
+    args = (client.user["id"], ident, "chat-request", "1", "chat", Checked("correct", "number", "material"), live.id, live.entry_count)
+    first = repo.store_submission(*args, max_entries=400, max_chars=200000, message_id="learner-id")
+    retry = repo.store_submission(*args, max_entries=400, max_chars=200000, message_id="learner-id")
+    assert first.id == retry.id and first.message_id == "learner-id"
+    with pytest.raises(RequestConflict):
+        repo.store_submission(*args, max_entries=400, max_chars=200000, message_id="different")
+    _, current = repo.presentation_for_submission(client.user["id"], ident)
+    assert current.entries[-1]["message_id"] == "learner-id"
+    assert _counts(client) == (1, int(mode == "revision"), 0)
+
+
+@pytest.mark.parametrize("mode", ["parcours", "revision"])
+def test_chat_answer_service_checks_and_records(make_client, mode):
+    from app.domain.errors import RequestConflict
+    from app.services.answers import AnswerService
+
+    client, _ = make_client(FakeLLM([]), language="de")
+    ident = _presentation(client, mode=mode)
+    app = client.app
+    service = AnswerService(app.state.repos, app.state.curricula, app.state.settings)
+    first = service.submit(client.user["id"], ident, "request", "374", "chat", "message")
+    assert first.verdict == "correct" and first.message_id == "message"
+    assert service.submit(client.user["id"], ident, "request", "374", "chat", "message").id == first.id
+    with pytest.raises(RequestConflict):
+        service.submit(client.user["id"], ident, "request", "374", "chat", "other")
+    assert _counts(client) == (1, int(mode == "revision"), 0)

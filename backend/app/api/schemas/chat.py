@@ -46,6 +46,7 @@ class SubmissionEntry(_Model):
     reason: str | None = None
     expected: str | None = None
     exercise_ref: str | None = None
+    message_id: Annotated[str, Field(min_length=1, max_length=64)] | None = None
 
 
 class ToolEntry(_Model):

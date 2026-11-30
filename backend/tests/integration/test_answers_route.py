@@ -615,3 +615,55 @@ async def test_chat_proposal_streams_and_stores_with_learner_message(make_client
         assert proposal["message_id"] == stored["message_id"]
         entries = (await client.get(read_url)).json()[read_key]["entries"]
         assert next(e for e in entries if e.get("name") == "propose_answer")["message_id"] == stored["message_id"]
+
+
+@pytest.mark.parametrize("mode", ["parcours", "revision"])
+async def test_chat_submission_is_checked_stored_and_idempotent(make_client, mode, caplog):
+    from app.db.models import ExerciseResultRow
+    client, _ = make_client(FakeLLM([]), language="de")
+    async with client:
+        ident = _presentation(client, mode=mode)
+        body = {**_body(ident, source="chat"), "message_id": "learner-message"}
+        with caplog.at_level("INFO"):
+            first = await client.post("/api/answers", json=body)
+            retry = await client.post("/api/answers", json=body)
+        assert first.status_code == 200 and first.json()["verdict"] == "correct"
+        assert retry.json() == first.json() and _count(client) == 1
+        conflict = await client.post("/api/answers", json={**body, "message_id": "another"})
+        assert conflict.status_code == 409 and conflict.json()["code"] == "request_conflict"
+        repos = client.app.state.repos
+        live = (repos.conversations.live(client.user["id"], CHAPTER_ID, mode="parcours") if mode == "parcours"
+                else repos.conversations.live_revision(client.user["id"], COURSE_ID))
+        assert live.entries[-1]["message_id"] == "learner-message"
+        with repos.chapters._factory() as session:
+            row = session.scalar(select(AnswerSubmissionRow))
+            assert row.source == "chat" and row.message_id == "learner-message"
+            assert session.scalar(select(func.count()).select_from(ExerciseResultRow)) == (mode == "revision")
+        assert all(not {"answer", "key", "binding"} & record.__dict__.keys() for record in caplog.records)
+
+
+@pytest.mark.parametrize("body", [
+    {"source": "chat"}, {"source": "chat", "message_id": None},
+    {"source": "chat", "message_id": ""}, {"source": "chat", "message_id": "x" * 65},
+    {"source": "card", "message_id": "m"}, {"source": "choice", "message_id": "m"},
+    {"source": "card", "message_id": None}, {"source": "voice", "message_id": "m"},
+])
+async def test_chat_message_id_contract(make_client, body):
+    client, _ = make_client(FakeLLM([]))
+    async with client:
+        ident = _presentation(client)
+        assert (await client.post("/api/answers", json={**_body(ident), **body})).status_code == 422
+        assert _count(client) == 0
+
+
+async def test_chat_submission_refuses_ineligible_presentation(make_client):
+    client, _ = make_client(FakeLLM([]))
+    async with client:
+        ident = _presentation(client)
+        with client.app.state.repos.chapters._factory() as session:
+            chapter = session.get(ChapterRow, CHAPTER_ID)
+            chapter.content_version += 1
+            session.commit()
+        response = await client.post("/api/answers", json={**_body(ident, source="chat"), "message_id": "m"})
+        assert response.status_code == 409 and response.json()["code"] == "exercise_unavailable"
+        assert _count(client) == 0

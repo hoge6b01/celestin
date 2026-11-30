@@ -362,8 +362,9 @@ class AnswerSubmissionRow(Base):
     __tablename__ = "answer_submissions"
     __table_args__ = (
         UniqueConstraint("user_id", "request_id", name="uq_answer_submissions_user_request"),
-        CheckConstraint("source in ('card','choice')", name="ck_answer_submissions_source"),
+        CheckConstraint("source in ('card','choice','chat')", name="ck_answer_submissions_source"),
         CheckConstraint("length(answer) between 1 and 200", name="ck_answer_submissions_answer_length"),
+        CheckConstraint("message_id IS NULL OR length(message_id) <= 64", name="ck_answer_submissions_message_id_length"),
         CheckConstraint("verdict in ('correct','incorrect','unreadable','precision','unit_differs','form_differs','form_unchecked','undecided')", name="ck_answer_submissions_verdict"),
         CheckConstraint("basis in ('material','computed','both')", name="ck_answer_submissions_basis"),
         Index("ix_answer_submissions_presentation", "presentation_id"),
@@ -374,6 +375,7 @@ class AnswerSubmissionRow(Base):
     presentation_id: Mapped[str] = mapped_column(String(32), ForeignKey("exercise_presentations.id", ondelete="CASCADE"), nullable=False)
     request_id: Mapped[str] = mapped_column(String(64), nullable=False)
     source: Mapped[str] = mapped_column(String(8), nullable=False)
+    message_id: Mapped[str | None] = mapped_column(String(64))
     answer: Mapped[str] = mapped_column(String(200), nullable=False)
     verdict: Mapped[str] = mapped_column(String(20), nullable=False)
     basis: Mapped[str] = mapped_column(String(8), nullable=False)

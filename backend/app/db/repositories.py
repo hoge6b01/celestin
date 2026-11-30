@@ -1372,15 +1372,16 @@ class SubmissionRecord:
     basis: str
     reason: str | None
     expected: str | None
+    message_id: str | None = None
 
 
 def _submission(row: AnswerSubmissionRow) -> SubmissionRecord:
     return SubmissionRecord(row.id, row.user_id, row.presentation_id, row.request_id, row.source,
-                            row.answer, row.verdict, row.basis, row.reason, row.expected)
+                            row.answer, row.verdict, row.basis, row.reason, row.expected, row.message_id)
 
 
-def _idempotent(row: AnswerSubmissionRow, presentation_id: str, answer: str, source: str) -> SubmissionRecord:
-    if (row.presentation_id, row.answer, row.source) != (presentation_id, answer, source):
+def _idempotent(row: AnswerSubmissionRow, presentation_id: str, answer: str, source: str, message_id: str | None) -> SubmissionRecord:
+    if (row.presentation_id, row.answer, row.source, row.message_id) != (presentation_id, answer, source, message_id):
         raise RequestConflict()
     return _submission(row)
 
@@ -1581,7 +1582,7 @@ class ConversationRepository(_Repo):
 
     def store_submission(self, user_id: str, exercise_id: str, request_id: str, answer: str, source: str,
                          checked: Checked, conversation_id: str, expected_count: int,
-                         *, max_entries: int, max_chars: int) -> SubmissionRecord:
+                         *, max_entries: int, max_chars: int, message_id: str | None = None) -> SubmissionRecord:
         """Atomically guard the live transcript and insert the matching submission."""
         def existing(s: Session) -> AnswerSubmissionRow | None:
             return s.scalar(select(AnswerSubmissionRow).where(
@@ -1591,11 +1592,11 @@ class ConversationRepository(_Repo):
             with self._factory() as s:
                 _begin_guarded_write(s)
                 if row := existing(s):
-                    return _idempotent(row, exercise_id, answer, source)
+                    return _idempotent(row, exercise_id, answer, source, message_id)
                 item = s.scalar(select(ExercisePresentationRow).where(
                     ExercisePresentationRow.id == exercise_id).with_for_update())
                 if row := existing(s):
-                    return _idempotent(row, exercise_id, answer, source)
+                    return _idempotent(row, exercise_id, answer, source, message_id)
                 if item is None:
                     raise NotFound()
                 if item.user_id != user_id:
@@ -1614,6 +1615,8 @@ class ConversationRepository(_Repo):
                          "answer": answer, "verdict": checked.verdict, "basis": checked.basis,
                          "reason": checked.reason, "expected": checked.expected,
                          "exercise_ref": item.binding.get("exercise")}
+                if message_id is not None:
+                    entry["message_id"] = message_id
                 entries = list(live.entries or []) + [entry]
                 chars = (live.char_count or 0) + _entry_chars(entry)
                 values: dict[str, Any] = {"entries": entries, "entry_count": expected_count + 1,
@@ -1624,7 +1627,7 @@ class ConversationRepository(_Repo):
                 if changed.rowcount != 1:
                     raise ConversationBusy()
                 row = AnswerSubmissionRow(id=submission_id, user_id=user_id, presentation_id=exercise_id,
-                    request_id=request_id, source=source, answer=answer, verdict=checked.verdict,
+                    request_id=request_id, source=source, message_id=message_id, answer=answer, verdict=checked.verdict,
                     basis=checked.basis, reason=checked.reason, expected=checked.expected, created_at=now)
                 s.add(row)
                 s.flush()
@@ -1643,7 +1646,7 @@ class ConversationRepository(_Repo):
             try:
                 with self._factory() as retry:
                     if row := existing(retry):
-                        return _idempotent(row, exercise_id, answer, source)
+                        return _idempotent(row, exercise_id, answer, source, message_id)
             except SQLAlchemyError:
                 raise TutorError() from None
             raise ConversationBusy() from None

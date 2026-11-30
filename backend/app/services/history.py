@@ -27,6 +27,10 @@ _SUBMISSION = by_language(
     nl="Antwoord bij {ref}: ‘{answer}’ — Controle: {verdict}; bron: {basis}.",
     de="Antwort zu {ref}: „{answer}“ — Prüfer: {verdict}; Grundlage: {basis}.",
 )
+_CHAT_ORIGIN = by_language(
+    fr=" (écrit dans le chat, confirmé)", en=" (written in chat, confirmed)",
+    nl=" (in de chat geschreven, bevestigd)", de=" (im Chat geschrieben, bestätigt)",
+)
 _SUBMISSION_REF = by_language(fr="cet exercice", en="this exercise", nl="deze opgave", de="dieser Aufgabe")
 _VERDICT = by_language(
     fr={"correct": "correct", "incorrect": "incorrect", "unreadable": "illisible", "precision": "valeur correcte, précision insuffisante",
@@ -47,8 +51,9 @@ _BASIS = by_language(
 
 
 def submission_text(entry: SubmissionEntry, language: CourseLanguage) -> str:
-    return _SUBMISSION[language].format(ref=entry.exercise_ref or _SUBMISSION_REF[language], answer=entry.answer,
+    text = _SUBMISSION[language].format(ref=entry.exercise_ref or _SUBMISSION_REF[language], answer=entry.answer,
                                         verdict=_VERDICT[language][entry.verdict], basis=_BASIS[language][entry.basis])
+    return text + _CHAT_ORIGIN[language] if entry.message_id is not None else text
 
 
 def estimate_tokens(entries: list[Entry], language: CourseLanguage = DEFAULT_COURSE_LANGUAGE) -> int:

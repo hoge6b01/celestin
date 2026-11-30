@@ -1,4 +1,5 @@
 from __future__ import annotations
+import pytest
 
 from app.api.schemas.chat import LearnerEntry, ToolEntry, TutorEntry
 from app.services import history
@@ -150,3 +151,21 @@ def test_a_discussion_and_a_plain_trim_never_carry_a_start() -> None:
     discussion = ctx_for(mode="discussion")
     items = history.to_provider_input(entries, 2000, discussion)
     assert all(i.get("type") != "function_call" for i in items)
+
+
+@pytest.mark.parametrize(("language", "origin"), [
+    ("fr", " (écrit dans le chat, confirmé)"),
+    ("en", " (written in chat, confirmed)"),
+    ("nl", " (in de chat geschreven, bevestigd)"),
+    ("de", " (im Chat geschrieben, bestätigt)"),
+])
+def test_submission_text_chat_origin_and_legacy_text(language, origin):
+    from app.api.schemas.chat import SubmissionEntry
+    from dataclasses import replace
+
+    entry = SubmissionEntry(submission_id="s", exercise_id="e", answer="3", verdict="correct", basis="material")
+    old = history.submission_text(entry, language)
+    chat = entry.model_copy(update={"message_id": "m"})
+    assert history.submission_text(chat, language) == old + origin
+    ctx = replace(CTX, language=language)
+    assert history.to_provider_input([chat], BIG, ctx) == [{"role": "user", "content": old + origin}]
