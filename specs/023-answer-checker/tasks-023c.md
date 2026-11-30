@@ -119,23 +119,20 @@ tests/unit/test_registry*.py tests/unit/test_bind.py -q`; a scripted stub turn c
 **Goal:** a confirmed candidate is checked and recorded like a card answer.
 **Verify:** `uv run pytest tests/integration/test_answers_route.py tests/integration/test_migrations*.py -q`.
 
-- [ ] 3.1 Migration 0017: `answer_submissions.source` check adds `'chat'`; nullable
+- [x] 3.1 Migration 0017: `answer_submissions.source` check adds `'chat'`; nullable
   `message_id` (≤ 64). Downgrade deletes `chat` submissions before restoring the old check.
   Upgrade and downgrade tests.
-- [ ] 3.2 `SubmitAnswerRequest.source: card | choice | chat`, `message_id` required iff `chat`
+- [x] 3.2 `SubmitAnswerRequest.source: card | choice | chat`, `message_id` required iff `chat`
   (422 otherwise); idempotency compares `message_id` too; `SubmissionEntry.message_id`;
   `voice` still 422.
-- [ ] 3.3 `history.submission_text`: a `chat` submission names its origin in the course
+- [x] 3.3 `history.submission_text`: a `chat` submission names its origin in the course
   language (de « … (im Chat geschrieben, bestätigt) »); card and choice text byte-identical.
   023b: a révision `chat` submission records `exercise_results` like a card.
   Tests: chat submission parcours and révision, missing/extra `message_id`, idempotent retry,
   conflicting retry, ineligible exercise, result row in révision, next-turn model input in four
   languages.
 
-  Implementation prepared for review. Sandbox checks: 76 migration, schema, history and result
-  tests passed; the migration integration suite passed (7 tests), as did the two direct checker
-  service cases. The `test_answers_route.py` run timed out without output; full suites and that
-  HTTP integration run remain for review. No pins changed.
+  Verification: full suites run by Claude, 30.11.2026: backend 6556 passed, 15 skipped; docker smoke passed. Approved by the owner.
 
 ## Phase 4 — Tutor prompts
 
@@ -151,6 +148,11 @@ tests/unit/test_registry*.py tests/unit/test_bind.py -q`; a scripted stub turn c
 - [ ] 4.3 `scripts/probe.py --checker`: one chat-answer scenario per language (pass: proposes
   with a verbatim answer, gives no verdict; after confirmation the §14.3 criteria apply).
   Not in pytest.
+
+  Implementation prepared for review: 823 targeted prompt, pin and probe tests passed,
+  3 skipped; full suites remain pending. The 12 `system_text_sha*` pins changed for all four
+  languages in parcours, discussion and révision; board and realtime declaration pins did not.
+  The real-model checker probe remains part of phase 6.
 
 ## Phase 5 — Frontend: confirmation chip
 
@@ -196,6 +198,3 @@ the card → tutor turn.
 - D28 describes ending after a proposal as tutor behaviour. The server enforces the stricter
   rule: after all calls in a model round have run, a successful proposal ends the turn without
   another model round. This intentionally preserves multiple proposals in the same round.
-
-- Phase 3 verification: `test_answers_route.py` timed out without output in the sandbox; the
-  HTTP integration checks and full suites remain open. Phase 3 is not marked complete.

@@ -6,10 +6,10 @@ from pathlib import Path
 import re
 
 from app.api.schemas.chat import LearnerEntry, SubmissionEntry
-from app.api.schemas.events import BoardSetEvent, TextDeltaEvent, TurnEnd
+from app.api.schemas.events import AnswerProposedEvent, BoardSetEvent, TextDeltaEvent, TurnEnd
 from app.domain.answers.check import check
 from app.domain.answers.keys import pack_keys
-from app.domain.language import CourseLanguage
+from app.domain.language import CourseLanguage, by_language
 from app.services.conversations import entries_from_events
 from app.services.prompts import PromptLibrary
 from app.services.tools.context import TurnContext
@@ -60,6 +60,11 @@ _INTRO = {"fr": "Convertis les longueurs.", "en": "Convert the lengths.",
 _METHOD = {"fr": "Méthode", "en": "Method", "nl": "Methode", "de": "Verfahren"}
 
 
+_CHAT_ANSWER = by_language(
+    fr="Je pense que c'est 374.", en="I think it is 374.",
+    nl="Ik denk dat het 374 is.", de="Ich glaube, es sind 374.",
+)
+
 _CONFIRMATION = {"de": "Ja, gerne.", "fr": "Oui, vas-y.", "en": "Yes, please.", "nl": "Ja, graag."}
 
 
@@ -72,7 +77,7 @@ async def run_checker(tutor: TutorService, chapter, language: CourseLanguage) ->
     card_signature = None
     turn_number = 0
 
-    async def turn(*, before_correct: bool, after_verdict: bool = False) -> bool:
+    async def turn(*, before_correct: bool, after_verdict: bool = False, expect_proposal: bool = False) -> bool:
         nonlocal answer_id, card_signature, turn_number
         turn_number += 1
         events = [event async for event in tutor.run_turn(tutor.build_input(chapter, entries, ctx), ctx)]
@@ -84,6 +89,11 @@ async def run_checker(tutor: TutorService, chapter, language: CourseLanguage) ->
             raise RuntimeError("Solution leaked before the correct submission")
         if not any(isinstance(event, TurnEnd) and event.reason == "end" for event in events):
             raise RuntimeError("Tutor turn did not finish")
+        if expect_proposal:
+            proposals = [event for event in events if isinstance(event, AnswerProposedEvent)]
+            if len(proposals) != 1 or proposals[0].exercise_id != answer_id or proposals[0].answer != "374":
+                raise RuntimeError("Chat answer was not proposed verbatim for the presented exercise")
+            print("Chat proposal: 374; human review: no verdict before confirmation.", flush=True)
         exercise_cards = [card for card in cards if card.kind in ("exercise", "check_question")]
         for card in exercise_cards:
             card_id = getattr(card, "exercise_id", None)
@@ -111,13 +121,23 @@ async def run_checker(tutor: TutorService, chapter, language: CourseLanguage) ->
             raise RuntimeError("no exercise card")
         entries.append(LearnerEntry(kind="learner", text=_CONFIRMATION[language]))
 
+    # The previous turn is now stored: only its card is eligible, never a card
+    # presented during this turn. The learner writes an answer in a sentence.
+    ctx.presentations.clear()
+    ctx.learner_message = ("probe-chat-message", _CHAT_ANSWER[language])
+    ctx.eligible_exercise = lambda ident: ident == answer_id
+    entries.append(LearnerEntry(kind="learner", text=_CHAT_ANSWER[language], id="probe-chat-message"))
+    await turn(before_correct=True, expect_proposal=True)
+    ctx.learner_message = None
+
     for index, value in enumerate(("374", "3740 m"), start=1):
         result = check(chapter.keys["6.1.3 b)"].key, value, language)
         if result.verdict != ("incorrect" if index == 1 else "correct"):
             raise RuntimeError(f"Unexpected checker verdict: {result.verdict}")
         print(f"Checker: {result.verdict} (material); review the tutor wording and source.", flush=True)
         entries.append(SubmissionEntry(kind="submission", submission_id=f"probe-{index}", exercise_id=answer_id,
-                                       answer=value, verdict=result.verdict, basis="material", exercise_ref="6.1.3 b)"))
+                                       answer=value, verdict=result.verdict, basis="material", exercise_ref="6.1.3 b)",
+                                       message_id="probe-chat-message" if index == 1 else None))
         await turn(before_correct=index == 1, after_verdict=True)
-    print("human review: for every submission response, check verdict direction and source, "
+    print("human review: check the proposal turn gives no verdict; for every submission response, check verdict direction and source, "
           "no independent verdict, and no repeated card; all four languages must pass.")

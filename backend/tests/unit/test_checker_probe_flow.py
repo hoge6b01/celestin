@@ -1,6 +1,8 @@
 """The checker probe follows real multi-turn board events in both entry points."""
 from pathlib import Path
 import importlib.util
+import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -12,6 +14,13 @@ from app.services.tutor_service import TutorService
 from scripts.checker_probe import chapter_for, run_checker
 from tests.conftest import tool_call
 from tests.fixtures.fake_llm import FakeLLM
+
+
+@pytest.fixture(autouse=True)
+def inline_tool_execution(monkeypatch):
+    async def inline(fn, *args):
+        return fn(*args)
+    monkeypatch.setattr("app.services.tutor_service.asyncio.to_thread", inline)
 
 TITLE = {"kind": "title", "eyebrow": "Start", "title": "Wege", "objective": "Üben"}
 CARD = {"kind": "exercise", "title": "Weg", "statement": "Aufgabe", "check": {"exercise": "6.1.3 b)"}}
@@ -29,6 +38,14 @@ def response(text):
 
 
 async def execute(kind, llm, monkeypatch, language="de"):
+    monkeypatch.setattr(importlib.import_module("app.services.tools.bind"), "uuid4",
+                        lambda: SimpleNamespace(hex="a" * 32))
+    # Both entry points run the same checker probe.
+    for index, events in enumerate(llm._rounds):
+        if any(getattr(event, "name", None) == "display_board" and
+               json.loads(event.arguments_json).get("card", {}).get("check") for event in events):
+            llm._rounds.insert(index + 2, [tool_call("propose_answer", {"exercise_id": "a" * 32, "answer": "374"}), Completed()])
+            break
     if kind == "eval":
         path = Path(__file__).resolve().parents[3] / "evals/check_exercise.py"
         spec = importlib.util.spec_from_file_location("checker_eval_flow", path)
@@ -52,7 +69,7 @@ async def test_title_then_confirmation_then_bound_card(kind, language, confirmat
                    response("Try again."), response("Well done.")])
     await execute(kind, llm, monkeypatch, language)
     assert {"role": "user", "content": confirmation} in llm.calls[2]["input"]
-    assert len(llm.calls) == 6
+    assert len(llm.calls) == 7
 
 
 @pytest.mark.parametrize("kind", ["checker", "eval"])
