@@ -35,6 +35,10 @@ def test_pack_card_replaces_model_statement_and_creates_pending_presentation():
                    "check": {"exercise": "6.1.1"}}, ctx)
     assert result.card.statement == "Berechne 2+2."
     assert result.card.status == "agrees" and result.card.exercise_id == ctx.presentations[0].id
+    assert registry.output_of(result) == {"exercise_id": result.card.exercise_id}
+    from app.api.schemas.chat import ToolEntry
+    entry = ToolEntry(kind="tool", name="display_board", arguments={"card": result.card.model_dump(mode="json")})
+    assert registry.replay_output(entry, ctx) == registry.output_of(result)
     assert ctx.presentations[0].binding == {"exercise": "6.1.1"}
     assert ctx.presentations[0].content_version == 4
     assert "number 4" not in result.card.model_dump_json()

@@ -310,7 +310,7 @@ async def test_the_opening_turn_reads_the_chosen_chapters_and_is_stored_once(mak
         read = (await client.get(url())).json()["revision"]
     assert [(e["kind"], e["text"]) for e in read["entries"]] == [("tutor", "Bonsoir !")] and read["entry_count"] == 1
 
-    assert [t["name"] for t in llm.tools] == ["display_board", "clear_board", "record_result"]
+    assert [t["name"] for t in llm.tools] == ["display_board", "clear_board", "record_result", "propose_answer"]
     developer = llm.calls[0]["input"][0]["content"][0]["text"]
     first, second_head = developer.index("# Chapitre 1 — Les suites numériques"), developer.index("# Chapitre 2 — ")
     assert first < second_head < developer.index("## Les chapitres de cette révision") < developer.index("## La révision")

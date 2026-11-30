@@ -585,3 +585,33 @@ async def test_unitless_computed_answer_compares_value_before_extra_unit(make_cl
         assert wrong.status_code == matching.status_code == 200
         assert wrong.json()["verdict"] == "incorrect" and wrong.json()["basis"] == "computed"
         assert matching.json()["verdict"] == "unit_differs" and matching.json()["basis"] == "computed"
+
+
+@pytest.mark.parametrize("mode", ["parcours", "revision"])
+async def test_chat_proposal_streams_and_stores_with_learner_message(make_client, mode):
+    from app.providers.base import Completed
+    from tests.conftest import tool_call
+
+    llm = FakeLLM([[tool_call("propose_answer", {"exercise_id": "a" * 32, "answer": "374"}), Completed()]])
+    client, _ = make_client(llm)
+    async with client:
+        ident = _presentation(client, mode=mode)
+        if mode == "parcours":
+            url = "/api/chat"
+            payload = {"course_id": COURSE_ID, "chapter_id": CHAPTER_ID, "message": "Je pense 374"}
+            read_url = f"/api/courses/{COURSE_ID}/chapters/{CHAPTER_ID}/seance"
+            read_key = "seance"
+        else:
+            revision = client.app.state.repos.conversations.live_revision(client.user["id"], COURSE_ID)
+            url = "/api/revision/turn"
+            payload = {"course_id": COURSE_ID, "revision_id": revision.id, "message": "Je pense 374"}
+            read_url = f"/api/courses/{COURSE_ID}/revision"
+            read_key = "revision"
+        response = await client.post(url, json=payload)
+        events = sse_frames(response.text)
+        proposal = next(data for name, data in events if name == "answer.proposed")
+        stored = next(data for name, data in events if name == "turn.stored")
+        assert proposal["exercise_id"] == ident and proposal["answer"] == "374"
+        assert proposal["message_id"] == stored["message_id"]
+        entries = (await client.get(read_url)).json()[read_key]["entries"]
+        assert next(e for e in entries if e.get("name") == "propose_answer")["message_id"] == stored["message_id"]

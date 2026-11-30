@@ -38,7 +38,8 @@ def test_declaration_order_is_stable() -> None:
         "start_section",
         "complete_section",
         "propose_next_step",
-        "skip_section",  # spec 019: last, so the declarations before it keep their bytes
+        "skip_section",
+        "propose_answer",
     ]
     assert [t["name"] for t in registry.declarations()] == names
 
@@ -564,7 +565,7 @@ def test_a_replayed_skip_says_what_the_live_call_said() -> None:
 
 def test_realtime_declarations_are_the_same_tools_without_strict() -> None:
     """003 R2.3: one registry feeds both channels."""
-    stripped = [{k: v for k, v in d.items() if k != "strict"} for d in registry.declarations()]
+    stripped = [{k: v for k, v in d.items() if k != "strict"} for d in registry.declarations() if d["name"] != "propose_answer"]
     assert registry.realtime_declarations() == stripped
     assert all("strict" not in d for d in registry.realtime_declarations())
 
@@ -587,7 +588,7 @@ def test_a_modes_declarations_are_a_prefix_of_the_parcours_bytes() -> None:
 
 @pytest.mark.parametrize("mode", ["parcours", "discussion"])
 def test_realtime_declarations_match_per_mode(mode: str) -> None:
-    stripped = [{k: v for k, v in d.items() if k != "strict"} for d in registry.declarations(mode)]
+    stripped = [{k: v for k, v in d.items() if k != "strict"} for d in registry.declarations(mode) if d["name"] != "propose_answer"]
     assert registry.realtime_declarations(mode) == stripped
 
 

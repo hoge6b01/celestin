@@ -42,6 +42,7 @@ from app.api.stored import stored_entry
 from app.db.repositories import ConversationRecord
 from app.domain.chapter import CourseRecord
 from app.domain.locale import Locale
+from app.domain.errors import TutorError
 from app.domain.user import User
 from app.services import conversations
 from app.services.conversations import entries_from_events
@@ -175,6 +176,19 @@ async def revision_turn(
         opened = revisions.open_revision(user.id, course, payload.revision_id, after_submission=payload.message is None)
         read, added = revisions.turn_entries(opened.conversation, payload.message)
         ctx = revision_context(user, course, opened)
+        if added:
+            learner = added[0]
+            ctx.learner_message = (learner.id, learner.text)
+
+        def eligible(exercise_id: str) -> bool:
+            try:
+                item, live = repos.conversations.presentation_for_submission(user.id, exercise_id)
+            except TutorError:
+                return False
+            return (item.mode == "revision" and item.course_id == payload.course_id
+                    and live.id == opened.conversation.id and item.conversation_id == opened.conversation.id)
+
+        ctx.eligible_exercise = eligible
         items = tutor.build_revision_input(course.subject, read, ctx)
         lease = repos.conversations.acquire_turn(user.id, opened.conversation.id, opened.conversation.entry_count)
         return opened.conversation, ctx, added, items, lease

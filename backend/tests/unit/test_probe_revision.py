@@ -57,4 +57,4 @@ async def test_a_revision_probe_turn_runs_offline_and_reports_what_was_noted() -
     answer, cards, spoken, noted = await probe.run_revision_probe(tutor, scope, [], "ok", "fr")
     assert noted == ["noté : acquis · 1. Suites numériques"]
     assert "`[révision : noté : acquis · 1. Suites numériques]`" in answer and spoken == "Noté. Suivante ?"
-    assert [t["name"] for t in llm.tools] == ["display_board", "clear_board", "record_result"]
+    assert [t["name"] for t in llm.tools] == ["display_board", "clear_board", "record_result", "propose_answer"]

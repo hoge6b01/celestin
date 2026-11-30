@@ -29,6 +29,7 @@ from app.api.schemas.events import TurnEnd, TurnEvent
 from app.api.sse import StoredTurn, turn_response
 from app.api.turn_wait import after_turn_released
 from app.services.conversations import entries_from_events
+from app.domain.errors import TutorError
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -49,6 +50,19 @@ async def chat(
         chapter, ctx = open_lesson(user, payload.course_id, payload.chapter_id, repos, curricula)
         turn, read = seances.open_turn(user.id, chapter, ctx.progress, payload.message)
         ctx.presentation_section = turn.section_id
+        if turn.added:
+            learner = turn.added[0]
+            ctx.learner_message = (learner.id, learner.text)
+
+        def eligible(exercise_id: str) -> bool:
+            try:
+                item, _ = repos.conversations.presentation_for_submission(user.id, exercise_id)
+            except TutorError:
+                return False
+            return (item.mode == "parcours" and item.course_id == payload.course_id
+                    and item.chapter_id == payload.chapter_id and item.section_id == turn.section_id)
+
+        ctx.eligible_exercise = eligible
         # Only the turn's ids and counts outlive this: the parsed transcript is dropped with `read`.
         items = tutor.build_input(chapter, read, ctx)
         lease = (repos.conversations.acquire_turn(user.id, turn.live_id, turn.expected_count)

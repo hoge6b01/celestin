@@ -38,6 +38,14 @@ class BoardSetEvent(BaseModel):
     marker: str
 
 
+class AnswerProposedEvent(BaseModel):
+    event: Literal["answer.proposed"] = "answer.proposed"
+    exercise_id: str
+    answer: str
+    message_id: str
+    marker: str
+
+
 class BoardClearEvent(BaseModel):
     event: Literal["board.clear"] = "board.clear"
     marker: str
@@ -112,6 +120,7 @@ TurnEvent = Union[
     TurnStart,
     TextDeltaEvent,
     BoardSetEvent,
+    AnswerProposedEvent,
     BoardClearEvent,
     SectionStartEvent,
     SectionDoneEvent,

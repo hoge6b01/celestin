@@ -70,6 +70,7 @@ class ToolEntry(_Model):
     # (An id, not checked as a uuid: the scripts run on chapter files, whose ids are slugs.)
     chapter_id: Annotated[str, Field(min_length=1, max_length=40)] | None = None
     tally: dict[Outcome, Annotated[int, Field(ge=0)]] | None = None
+    message_id: Annotated[str, Field(min_length=1, max_length=64)] | None = None
 
     @model_validator(mode="after")
     def _recorded_on_their_tool_only(self) -> ToolEntry:
@@ -81,6 +82,8 @@ class ToolEntry(_Model):
             raise ValueError("active_section_id is only recorded on a skip_section entry")
         if (self.chapter_id is not None or self.tally is not None) and self.name != "record_result":
             raise ValueError("chapter_id and tally are only recorded on a record_result entry")
+        if self.message_id is not None and self.name != "propose_answer":
+            raise ValueError("message_id is only recorded on a propose_answer entry")
         return self
 
     def recorded(self, name: str) -> bool:
@@ -118,6 +121,8 @@ def reported_problem(entry: Entry) -> str | None:
         return "learner ids are server-owned"
     if isinstance(entry, (LearnerEntry, TutorEntry)):
         return f"text over {REPORTED_TEXT_MAX} characters" if len(entry.text) > REPORTED_TEXT_MAX else None
+    if entry.name == "propose_answer":
+        return "proposal entries are server-owned"
     if len(json.dumps(entry.arguments, ensure_ascii=False)) > REPORTED_ARGUMENTS_MAX:
         return f"arguments over {REPORTED_ARGUMENTS_MAX} characters"
     if entry.name == "display_board":
@@ -142,7 +147,7 @@ def stored_form(entry: Entry) -> dict[str, Any]:
         exclude = {"id"}
     if isinstance(entry, ToolEntry):
         exclude = {name for name in _RECORDED if not entry.recorded(name)}
-        for name in ("review", "chapter_id", "tally"):
+        for name in ("review", "chapter_id", "tally", "message_id"):
             if getattr(entry, name) is None:
                 exclude.add(name)
     return entry.model_dump(mode="json", exclude=exclude or None)

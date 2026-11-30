@@ -20,6 +20,7 @@ from app.api.schemas.chat import ToolEntry
 from app.domain.errors import ToolValidationError, format_validation_errors
 from app.domain.language import COURSE_LANGUAGES, DEFAULT_COURSE_LANGUAGE, CourseLanguage, by_language
 from app.domain.mode import DEFAULT_MODE, MODES, Mode
+from app.services.tools.answer import AnswerProposed, ProposeAnswerArgs, propose_answer, replay_answer, shown_answer
 from app.services.tools.board import (
     BoardCleared,
     BoardSet,
@@ -55,7 +56,7 @@ from app.services.tools.section import (
 )
 
 ToolOutcome = (
-    BoardSet | BoardCleared | SectionStarted | SectionCompleted | NextStepProposed | SectionSkipped | ResultRecorded
+    BoardSet | BoardCleared | SectionStarted | SectionCompleted | NextStepProposed | SectionSkipped | ResultRecorded | AnswerProposed
 )
 
 
@@ -192,6 +193,15 @@ _TOOLS: dict[str, Tool] = {
             replay=replay_record,
             shown=shown_record,
         ),
+        Tool(
+            name="propose_answer",
+            description="Propose pour confirmation une réponse écrite par l'élève, sans la juger. Utilise l'identifiant de l'exercice et la partie exacte de son message ; termine ensuite le tour.",
+            args_model=ProposeAnswerArgs,
+            handler=propose_answer,
+            strict=True,
+            replay=replay_answer,
+            shown=shown_answer,
+        ),
     )
 }
 
@@ -207,9 +217,10 @@ _MODE_TOOLS: dict[Mode, tuple[str, ...]] = {
         "complete_section",
         "propose_next_step",
         "skip_section",
+        "propose_answer",
     ),
     "discussion": ("display_board", "clear_board"),
-    "revision": ("display_board", "clear_board", "record_result"),
+    "revision": ("display_board", "clear_board", "record_result", "propose_answer"),
 }
 
 
@@ -298,7 +309,7 @@ def declarations(mode: Mode = DEFAULT_MODE, language: CourseLanguage = DEFAULT_C
 # The Realtime session schema declares a function tool without `strict` (003
 # design 3.3). Same tools, same order, same bytes otherwise: a test pins it.
 _REALTIME_DECLARATIONS: dict[tuple[Mode, CourseLanguage], list[dict[str, Any]]] = {
-    key: [{k: v for k, v in declaration.items() if k != "strict"} for declaration in declared]
+    key: [{k: v for k, v in declaration.items() if k != "strict"} for declaration in declared if declaration["name"] != "propose_answer"]
     for key, declared in _DECLARATIONS.items()
 }
 
@@ -376,8 +387,10 @@ def execute(name: str, arguments_json: str, ctx: TurnContext) -> ToolOutcome:
     The mode gate is not belt-and-braces: `/api/voice/tool` takes a tool name from
     the browser, so this is what makes the mode a server-side fact (007 §3.5)."""
     offered = _MODE_TOOLS[ctx.mode]
+    if not ctx.bind_checks:
+        offered = tuple(item for item in offered if item != "propose_answer")
     tool = _TOOLS.get(name)
-    if tool is None or name not in offered:
+    if tool is None or name not in offered or (name == "propose_answer" and not ctx.bind_checks):
         raise ToolValidationError(
             _WORDS[ctx.language].unavailable.format(name=name, offered=", ".join(offered))
         )
@@ -402,6 +415,10 @@ def replay_output(entry: ToolEntry, ctx: TurnContext) -> dict[str, Any]:
     """The tool result a successful call from an earlier turn answers now (design 3.8).
     Never raises: an unknown tool, or one the turn's mode does not offer, replays as a bare
     success (a section tool's replay reads a chapter's path, which a révision has not)."""
+    if entry.name == "display_board":
+        card = entry.arguments.get("card")
+        if isinstance(card, dict) and isinstance(card.get("exercise_id"), str):
+            return {"exercise_id": card["exercise_id"]}
     tool = _TOOLS.get(entry.name)
     if tool is None or tool.replay is None or entry.name not in _MODE_TOOLS[ctx.mode]:
         return {"ok": True}
@@ -438,6 +455,8 @@ def checked(entry: ToolEntry, view: StoredView) -> ToolEntry | None:
 
 def output_of(outcome: ToolOutcome) -> dict[str, Any]:
     """What the model reads after a successful call in the current turn."""
+    if isinstance(outcome, BoardSet) and (ident := getattr(outcome.card, "exercise_id", None)):
+        return {"exercise_id": ident}
     return {"ok": True, "result": outcome.output} if outcome.output else {"ok": True}
 
 

@@ -19,6 +19,7 @@ from pydantic import TypeAdapter
 
 from app.api.schemas.chat import Entry, LearnerEntry, SubmissionEntry, ToolEntry, TutorEntry, stored_form
 from app.api.schemas.events import (
+    AnswerProposedEvent,
     BoardClearEvent,
     BoardSetEvent,
     RevisionResultEvent,
@@ -69,6 +70,10 @@ def entries_from_events(events: list[TurnEvent]) -> list[Entry]:
                 parts = slots[index]
                 assert isinstance(parts, list)
                 parts.append(event.text)
+        elif isinstance(event, AnswerProposedEvent):
+            slots.append(ToolEntry(kind="tool", name="propose_answer",
+                                   arguments={"exercise_id": event.exercise_id, "answer": event.answer},
+                                   message_id=event.message_id))
         elif isinstance(event, BoardSetEvent):
             slots.append(
                 ToolEntry(

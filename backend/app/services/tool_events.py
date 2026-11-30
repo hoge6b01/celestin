@@ -7,6 +7,7 @@ two channels cannot drift in what a tool call shows the learner.
 from __future__ import annotations
 
 from app.api.schemas.events import (
+    AnswerProposedEvent,
     BoardClearEvent,
     RevisionResultEvent,
     BoardSetEvent,
@@ -17,6 +18,7 @@ from app.api.schemas.events import (
     TurnEvent,
 )
 from app.domain.locale import DEFAULT_LOCALE, Locale
+from app.services.tools.answer import AnswerProposed
 from app.services.tools.board import BoardCleared, BoardSet
 from app.services.tools.pace import NextStepProposed
 from app.services.tools.registry import ToolOutcome
@@ -28,6 +30,9 @@ def event_of(outcome: ToolOutcome, locale: Locale = DEFAULT_LOCALE) -> TurnEvent
     """The event for a tool outcome. Its marker is rendered here, in the language of the
     request: the one place a marker becomes text (spec 010 §4.6)."""
     marker = outcome.marker.render(locale)
+    if isinstance(outcome, AnswerProposed):
+        return AnswerProposedEvent(exercise_id=outcome.exercise_id, answer=outcome.answer,
+                                   message_id=outcome.message_id, marker=marker)
     if isinstance(outcome, BoardSet):
         return BoardSetEvent(card=outcome.card, marker=marker)
     if isinstance(outcome, BoardCleared):

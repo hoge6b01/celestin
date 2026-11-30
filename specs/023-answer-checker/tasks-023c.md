@@ -64,19 +64,21 @@ into `design.md` §3.17 and `decisions.md` §18.
 tests/integration/test_revision*.py -q`; a stub-provider parcours turn streams
 `turn.stored {exercise_ids: [...], message_id: "<hex>"}`.
 
-- [ ] 1.1 `LearnerEntry.id: str | None` (≤ 64), set by `conversations.opening` (`uuid4().hex`);
+- [x] 1.1 `LearnerEntry.id: str | None` (≤ 64), set by `conversations.opening` (`uuid4().hex`);
   `stored_form` keeps it; old entries without it read unchanged. Never sent to the model:
   `to_provider_input` output byte-identical (existing pins unchanged).
-- [ ] 1.2 Reported entries (`seance/report`): a learner entry with an `id` is refused or
+- [x] 1.2 Reported entries (`seance/report`): a learner entry with an `id` is refused or
   stripped, the same way server-owned card fields are; no reported entry ever gets an id.
-- [ ] 1.3 `on_complete` returns `StoredTurn(exercise_ids, message_id)` (a small dataclass);
+- [x] 1.3 `on_complete` returns `StoredTurn(exercise_ids, message_id)` (a small dataclass);
   `routes/chat.py`, `routes/revision.py` fill `message_id` from `turn.added`/`added` (null for an
   opening or a post-submission turn); `sse.py` sends it; discussion unchanged (no `turn.stored`
   if it sends none today).
   Tests: id set and persisted in both stores; null without a message; failed store → no event;
   séance split (rollover in the same turn) keeps the id on the learner entry.
-- [ ] 1.4 Read endpoints (séance, révision) return learner entries with `id`. Frontend
+- [x] 1.4 Read endpoints (séance, révision) return learner entries with `id`. Frontend
   `types.ts`: `LearnerEntry.id?`, `TurnStored.message_id`. Type tests only.
+
+Verification: full suites run by Claude, 30.11.2026: backend 6489 passed, 15 skipped; frontend 1889 passed. Approved by the owner.
 
 ## Phase 2 — The model sees the exercise id; `propose_answer`
 
@@ -109,6 +111,11 @@ tests/unit/test_registry*.py tests/unit/test_bind.py -q`; a scripted stub turn c
   tool); `replay` answers the same short confirmation; `shown` returns the fields for the read
   view. Reports naming `propose_answer` refused (`reported_problem`).
   Tests: event ↔ entry round trip, replay, read view, report refusal, voice refusal.
+
+  Implementation prepared for review; full suites are pending Claude's review. Targeted unit
+  checks passed for the proposal, registry, record-result, catalog and bound-card output;
+  the full bind and integration runs timed out in the sandbox. The path declaration pin adds
+  only `propose_answer`; its previous entries and the board and realtime pins are unchanged.
 
 ## Phase 3 — Submission with `source: "chat"`
 
@@ -180,8 +187,6 @@ the card → tutor turn.
 
 ## Deviations
 
-- Phase 1 verification remains open: the permission profile rejected unsandboxed execution.
-  After review fixes, sandbox `test_seance_service.py` passed (34 tests), frontend typecheck and
-  lint passed (30 warnings); the backend full suite and targeted integration run timed out, and
-  Vitest was interrupted after no progress. Full suites outside the sandbox remain required.
-  No pins changed.
+- Phase 2 verification: the full targeted bind run and the scripted parcours/révision integration
+  run timed out in the sandbox without completing. Full suites and those integration checks remain
+  required; phase 2 is not marked complete.

@@ -37,7 +37,7 @@ def _args(chapter: int = 1, section_id: str = "suites", outcome: str = "shaky") 
 
 def test_the_revision_offers_the_board_pair_and_record_result_last() -> None:
     declared = registry.declarations("revision", "fr")
-    assert [d["name"] for d in declared] == ["display_board", "clear_board", "record_result"]
+    assert [d["name"] for d in declared] == ["display_board", "clear_board", "record_result", "propose_answer"]
     # The board pair is the very same declaration in every mode: its bytes do not move.
     assert declared[:2] == registry.declarations("parcours", "fr")[:2] == registry.declarations("discussion", "fr")
     record = declared[2]

@@ -117,6 +117,7 @@ MESSAGES: dict[str, str] = {
     "marker.worked_example": "uitgewerkt voorbeeld getoond",
     "marker.exercise": "oefening gesteld",
     "marker.check_question": "vraag gesteld",
+    "marker.answer_proposed": "antwoord voorgesteld",
     "marker.recap": "samenvatting getoond",
     "marker.cleared": "bord gewist",
     "marker.section_started": "sectie begonnen · {label}",

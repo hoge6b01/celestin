@@ -81,6 +81,8 @@ class TurnContext:
     presentations: list[PendingPresentation] = field(default_factory=list)
     bind_checks: bool = True
     presentation_section: str | None = None
+    learner_message: tuple[str, str] | None = field(default=None, repr=False)
+    eligible_exercise: Callable[[str], bool] | None = None
 
     def __post_init__(self) -> None:
         """A chapter mode has its chapter's path and no révision; a révision has its scope and no single path. A

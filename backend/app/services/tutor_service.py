@@ -25,6 +25,7 @@ from app.services import history, prompt_service
 from app.services.prompts import PromptLibrary
 from app.services.tool_events import event_of
 from app.services.tools import registry
+from app.services.tools.answer import AnswerProposed
 from app.services.tools.context import TurnContext
 from app.services.tools.section import SectionCompleted, SectionSkipped, SectionStarted
 
@@ -181,6 +182,10 @@ class TutorService:
                 elif isinstance(outcome, SectionSkipped):
                     log.info("section_skipped", extra={"turn_id": turn_id, "section_id": outcome.section.id})
                 yield event_of(outcome, ctx.locale)
+                if isinstance(outcome, AnswerProposed):
+                    self._log_turn(turn_id, round_index + 1, tool_log, "end", started, first_token_at, usage, ctx)
+                    yield TurnEnd(reason="end", usage=_for_the_student(usage))
+                    return
 
             block_id += 1
 
