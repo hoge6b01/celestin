@@ -149,6 +149,7 @@ class TutorService:
             if joined:
                 items.append({"role": "assistant", "content": joined})
 
+            proposed = False
             for call in calls:
                 items.append(
                     {
@@ -183,10 +184,12 @@ class TutorService:
                     log.info("section_skipped", extra={"turn_id": turn_id, "section_id": outcome.section.id})
                 yield event_of(outcome, ctx.locale)
                 if isinstance(outcome, AnswerProposed):
-                    self._log_turn(turn_id, round_index + 1, tool_log, "end", started, first_token_at, usage, ctx)
-                    yield TurnEnd(reason="end", usage=_for_the_student(usage))
-                    return
+                    proposed = True
 
+            if proposed:
+                self._log_turn(turn_id, round_index + 1, tool_log, "end", started, first_token_at, usage, ctx)
+                yield TurnEnd(reason="end", usage=_for_the_student(usage))
+                return
             block_id += 1
 
         self._log_turn(

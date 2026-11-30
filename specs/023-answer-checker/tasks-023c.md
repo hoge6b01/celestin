@@ -116,6 +116,8 @@ tests/unit/test_registry*.py tests/unit/test_bind.py -q`; a scripted stub turn c
   checks passed for the proposal, registry, record-result, catalog and bound-card output;
   the full bind and integration runs timed out in the sandbox. The path declaration pin adds
   only `propose_answer`; its previous entries and the board and realtime pins are unchanged.
+  Review fixes: 209 targeted tests passed in the sandbox, including the two tests that failed
+  in Claude's full run on `a75693d`. Full suites on the fixes remain pending.
 
 ## Phase 3 — Submission with `source: "chat"`
 
@@ -186,6 +188,10 @@ the card → tutor turn.
   `probe.py --checker` chat scenario in four languages. Record the outcome here.
 
 ## Deviations
+
+- D28 describes ending after a proposal as tutor behaviour. The server enforces the stricter
+  rule: after all calls in a model round have run, a successful proposal ends the turn without
+  another model round. This intentionally preserves multiple proposals in the same round.
 
 - Phase 2 verification: the full targeted bind run and the scripted parcours/révision integration
   run timed out in the sandbox without completing. Full suites and those integration checks remain

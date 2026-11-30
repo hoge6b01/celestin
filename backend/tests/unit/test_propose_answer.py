@@ -36,8 +36,13 @@ def test_proposal_roundtrip_and_model_replay():
     assert registry.replay_output(entry, ctx) == registry.output_of(outcome)
 
 
-@pytest.mark.parametrize("language", ["fr", "en", "nl", "de"])
-def test_refusals_in_course_language(language):
+@pytest.mark.parametrize(("language", "expected"), [
+    ("fr", ("Ce tour ne contient pas de message de l'élève.", "La réponse doit reprendre une partie du message de l'élève.", "Cet exercice ne peut pas être proposé ici.")),
+    ("en", ("This turn has no learner message.", "The answer must be part of the learner's message.", "This exercise cannot be proposed here.")),
+    ("nl", ("Deze beurt bevat geen bericht van de leerling.", "Het antwoord moet een deel van het bericht van de leerling zijn.", "Deze oefening kan hier niet worden voorgesteld.")),
+    ("de", ("Dieser Zug enthält keine Nachricht des Lernenden.", "Die Antwort muss ein Teil der Nachricht sein.", "Diese Aufgabe kann hier nicht vorgeschlagen werden.")),
+])
+def test_refusals_in_course_language(language, expected):
     ctx = context()
     ctx.language = language
     for kind in ("missing", "absent", "ineligible", "same_turn"):
@@ -48,7 +53,7 @@ def test_refusals_in_course_language(language):
             ctx.presentations.append(PendingPresentation("id", "c", "ch", "s", 1, {}, "material"))
         with pytest.raises(ToolValidationError) as exc:
             registry.execute("propose_answer", args("wrong" if kind == "absent" else "3740 m"), ctx)
-        assert exc.value.message
+        assert exc.value.message == expected[{"missing": 0, "absent": 1, "ineligible": 2, "same_turn": 2}[kind]]
 
 
 @pytest.mark.parametrize("answer", ["", "x" * 201])
@@ -95,3 +100,64 @@ async def test_tutor_ends_turn_after_proposal(monkeypatch):
 def test_unbound_board_replays_as_before():
     entry = ToolEntry(kind="tool", name="display_board", arguments={"card": {"kind": "exercise"}})
     assert registry.replay_output(entry, context()) == {"ok": True}
+
+
+@pytest.mark.parametrize(("message", "answer", "accepted"), [
+    ("374", "3", False), ("374", "74", False), ("374", "37", False),
+    ("3 und 374", "3", True), ("374 und 3", "3", True),
+    ("a) 3,8 cm, b) 6,7 km", "3,8 cm", True),
+    ("Wert: -3!", "-3", True), ("éclair", "clair", False), ("x_3", "3", False),
+])
+def test_candidate_respects_word_boundaries(message, answer, accepted):
+    ctx = context()
+    ctx.learner_message = ("message", message)
+    if accepted:
+        assert registry.execute("propose_answer", args(answer), ctx).answer == answer
+    else:
+        with pytest.raises(ToolValidationError):
+            registry.execute("propose_answer", args(answer), ctx)
+
+
+@pytest.mark.parametrize(("language", "output"), [
+    ("fr", "Proposition enregistrée pour confirmation."),
+    ("en", "Proposal recorded for confirmation."),
+    ("nl", "Voorstel opgeslagen ter bevestiging."),
+    ("de", "Vorschlag zur Bestätigung gespeichert."),
+])
+def test_live_and_replayed_output_use_course_language(language, output):
+    from app.services.history import to_provider_input
+
+    ctx = context()
+    ctx.language = language
+    ctx.locale = "fr" if language != "fr" else "de"
+    outcome = registry.execute("propose_answer", args(), ctx)
+    assert registry.output_of(outcome) == {"ok": True, "result": output}
+    entry, = entries_from_events([event_of(outcome)])
+    items = to_provider_input([entry], 10000, ctx)
+    results = [json.loads(item["output"]) for item in items if item.get("type") == "function_call_output"]
+    assert results == [{"ok": True, "result": output}]
+
+
+async def test_two_proposals_in_one_model_round_are_both_emitted(monkeypatch):
+    from app.config import get_settings
+    from app.providers.base import Completed
+    from app.services import tutor_service
+    from app.services.prompts import PromptLibrary
+    from tests.conftest import tool_call
+    from tests.fixtures.fake_llm import FakeLLM
+
+    async def inline(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(tutor_service.asyncio, "to_thread", inline)
+    ctx = context()
+    ctx.learner_message = ("message", "a) 3,8 cm, b) 6,7 km")
+    ctx.eligible_exercise = lambda ident: ident in {"a", "b"}
+    llm = FakeLLM([[tool_call("propose_answer", {"exercise_id": "a", "answer": "3,8 cm"}),
+                    tool_call("propose_answer", {"exercise_id": "b", "answer": "6,7 km"}), Completed()]])
+    settings = get_settings()
+    tutor = tutor_service.TutorService(llm, PromptLibrary(settings.prompts_dir), settings)
+    events = [event async for event in tutor.run_turn([], ctx)]
+    assert [event.event for event in events] == ["turn.start", "answer.proposed", "answer.proposed", "turn.end"]
+    assert [(event.exercise_id, event.answer) for event in events[1:3]] == [("a", "3,8 cm"), ("b", "6,7 km")]
+    assert llm.rounds_used == 1

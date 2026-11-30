@@ -208,6 +208,7 @@ async def test_tools_are_declared_on_every_round(courses: None) -> None:
         "complete_section",
         "propose_next_step",
         "skip_section",
+        "propose_answer",
     ]
 
 
