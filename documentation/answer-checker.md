@@ -1,9 +1,9 @@
-# Answer checker (spec 023a and 023b)
+# Answer checker (spec 023a–023c)
 
 The answer checker gives a learner a deterministic result on a bound exercise or choice card. The
 result and its source are shown on the board; the tutor may explain them, but cannot decide them.
-It runs in the text parcours and révision. Discussion choices remain ordinary unbound selections;
-voice checking and chat answer candidates (023c) are planned, not implemented.
+It runs in the text parcours and révision, including confirmed answers written in chat. Discussion
+choices remain ordinary unbound selections; voice checking is deferred to a later spec.
 
 ## Keys in the pack
 
@@ -42,6 +42,9 @@ statement and key deterministically.
 An opaque `exercise_id` and a pending presentation are created only for a usable binding. A missing
 key, ambiguous scope, unsupported task or incompatible choice remains unbound; `needs_review` has
 no submit ID. Model-provided `check` metadata and keys are not exposed as answers to the browser.
+A bound call returns its opaque `exercise_id` to the model, both live and on replay. Material cards
+also carry a server-owned exercise reference for the selector; older cards fall back to their
+statement, as do computed variants. The reference is stripped from reported cards and model input.
 
 A successful stored turn persists its presentation with the transcript and emits `turn.stored` with
 the IDs that became eligible. A streamed card is not submittable until then. Reload reads eligibility
@@ -50,7 +53,8 @@ binding retain their ordinary uncoloured selection and no checker feedback. The 
 stored cards and verdicts read-only.
 
 For a bound card, `POST /api/answers` takes `exercise_id`, `request_id`, `answer` (1–200 characters)
-and `source` (`card` or `choice`). The server verifies ownership, content version and the live
+and `source` (`card`, `choice` or `chat`). `message_id` is required for `chat` and refused, even
+as null, for `card` and `choice`. The server verifies ownership, content version and the live
 conversation's eligibility, then calls `app.domain.answers.check.check` (the deterministic
 `check_answer` operation; it is **not** a model tool). The submission and transcript entry are
 written together under the conversation guard. Repeating an identical request ID returns the same
@@ -58,9 +62,36 @@ result; changing its payload conflicts. A busy conversation can be retried with 
 subsequent message-less tutor turn reads the stored submission in the course language; a failed
 turn does not erase the stored result.
 
+## Chat candidates (023c)
+
+In a parcours or révision text turn, `propose_answer(exercise_id, answer)` offers a candidate; it
+neither submits nor checks it. The server requires a running turn's learner message, a candidate of
+1–200 characters occurring in that message at word boundaries after NFC normalization and
+whitespace collapsing, and an eligible presentation in the current scope. Unknown, foreign,
+ineligible, out-of-scope and same-turn presentations are refused. Openings and turns following a
+submission have no learner message and cannot propose. The tool is unavailable in discussion and
+voice, and stopped-turn reports cannot create proposals.
+
+The proposal and server-assigned learner `message_id` are stored with the turn. An
+`answer.proposed` event puts a chip under the message; only the matching `turn.stored` makes it
+confirmable. A failed store leaves it disabled. The learner can correct the answer and choose any
+eligible card in the session before confirming. The browser then submits `source: "chat"` with the
+`message_id`, exercise and answer to `POST /api/answers`. The server checks ownership and eligibility
+again, but does not re-verify the proposal: the student may change both fields. The message id is
+stored on the submission and transcript entry and participates in idempotency. On reload, proposals
+are restored; each chat submission marks the first unused proposal for the same message and
+exercise as used, falling back to the first unused proposal for that message. The board's verdict
+line remains authoritative. No learner message, candidate, answer, key or material text is logged.
+
+Migration `0017` adds `chat` to the submission source constraint and a nullable `message_id`;
+downgrading removes chat submissions and their dependent exercise results. SQLite's migration
+environment disables foreign keys during batch rebuilds, compares violations with the pre-migration
+baseline inside an explicit transaction, rolls back new violations, and restores enforcement. This
+environment applies to all SQLite migrations.
+
 ## Révision record and review labels (023b)
 
-A new révision submission with a recordable verdict writes `exercise_results` in the same
+A new révision card, choice or confirmed chat submission with a recordable verdict writes `exercise_results` in the same
 transaction as the submission and transcript. Retries with the same request id do not duplicate it;
 older submissions are not backfilled. A result belongs to the chapter's content version. Current
 versions are read; deletion cascades from the submission, user, course or chapter, while deleting a
@@ -109,7 +140,8 @@ Backend case tables and tests cover parsers, keys, bindings, submissions, persis
 `backend/.venv/bin/python evals/check_exercise.py --run` is an opt-in paid model probe; without the
 flag or `OPENAI_API_KEY` it skips. The command `cd backend && .venv/bin/python -m scripts.probe --checker --language fr` runs the
 synthetic checker probe for a chosen course language; `--dry-run` makes no
-model call. The owner manually evaluates every post-submission response for correct verdict direction,
+model call. It also exercises a chat candidate; the owner checks that the proposal gives no verdict.
+The owner manually evaluates every post-submission response for correct verdict direction,
 source, no independent judgment and no repeated card; all four languages must pass (decisions §14.3).
 On 27 November 2026 the owner reported passing gpt-6.1-sol runs in all four languages and the German
 acceptance eval. Real-model behavior is measured, not a guarantee for another model.

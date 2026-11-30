@@ -347,5 +347,7 @@ the Bilan includes all. A result does not establish mastery of the section or al
 
 Both the checked record and overrides are read at the chapter's current content version; changing
 the pack leaves earlier versions behind. Resetting progress preserves the overrides. Results are
-written atomically with recordable révision submissions, with no import of older submissions.
+written atomically with recordable révision submissions, including confirmed chat answers, with no
+import of older submissions. A chat proposal is confirmed or corrected under the learner's message;
+the selected eligible card receives the verdict, and the student's self-assessment remains separate.
 See [answer-checker.md](./answer-checker.md) for binding, syntax and deletion rules.

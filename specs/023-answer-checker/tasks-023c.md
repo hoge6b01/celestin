@@ -157,35 +157,34 @@ tests/unit/test_registry*.py tests/unit/test_bind.py -q`; a scripted stub turn c
 confirms. **Verify:** `npm test`; Playwright stub test: chat answer → chip → confirm → verdict on
 the card → tutor turn.
 
-- [ ] 5.1 `types.ts`: `AnswerProposedEvent`, entry fields. Reducer (`use-tutor-session.ts`):
+- [x] 5.1 `types.ts`: `AnswerProposedEvent`, entry fields. Reducer (`use-tutor-session.ts`):
   `answer.proposed` attaches a pending proposal to the turn's learner message; `turn.stored` with
   the matching `message_id` makes it confirmable; a failed store leaves it disabled;
   `sessionFromEntries` replays proposals; a `chat` submission marks the first unused proposal for
   the same `message_id` and exercise as used, or the first unused proposal of that message when
   no exercise matches. Reducer tests.
-- [ ] 5.2 `AnswerProposal` component under the learner message (parcours and révision): editable
+- [x] 5.2 `AnswerProposal` component under the learner message (parcours and révision): editable
   answer (prefilled, 1–200), exercise selector of the session's eligible bound cards (default: the
   proposed one, labelled by ref or variant statement), « Prüfen »; submit → `POST /api/answers`
   `source: "chat"` → existing verdict flow and follow-up tutor turn. Disabled while a turn runs;
   the card's verdict line stays authoritative. Keyboard and screen-reader labels.
-- [ ] 5.3 Catalog keys (four languages): chip label, field label, selector label, button,
+- [x] 5.3 Catalog keys (four languages): chip label, field label, selector label, button,
   « geprüft », unavailable. Copy tests per language.
-- [ ] 5.4 Tests: activation only by `turn.stored`/eligibility; corrected answer and exercise
+- [x] 5.4 Tests: activation only by `turn.stored`/eligibility; corrected answer and exercise
   posted; 409 `exercise_unavailable` shown; reload replay; révision page; no chip in discussion
   or voice.
 
-  Implementation prepared for review: 91 targeted frontend tests and 209 targeted backend tests
-  passed; the four message catalogs have matching keys. Claude ran the Playwright checker suite:
-  8 passed, including the chat scenario. Review fixes: 95 targeted frontend tests passed;
-  full suites on the review fixes remain pending. No pins changed.
+  Verification: full suites run by Claude, 30.11.2026: frontend 1908 passed; Playwright checker 8 passed; backend 6557 passed, 15 skipped, 1 failed (pre-existing clock flake, fixed in phase 6). Approved by the owner.
 
 ## Phase 6 — Documentation, release checks, owner walkthrough
 
 **Goal:** 023c complete. **Verify:** below.
 
-- [ ] 6.1 `documentation/answer-checker.md` (chat candidates, `source: "chat"`),
+- [x] 6.1 `documentation/answer-checker.md` (chat candidates, `source: "chat"`),
   `documentation/tutor-turn-pipeline.md` (`answer.proposed`, `turn.stored.message_id`),
   `documentation/revision.md` if needed; `specs/index.md`: 023c implemented.
+  Input-wall checks: 4 passed in the sandbox with thread calls run inline; the normal sandbox run
+  timed out. The fixture setup was verified for all four tests.
 - [ ] 6.2 Full suites, migration tests, Playwright, `docker build` + `docker/smoke.sh`.
 - [ ] 6.3 Owner walkthrough (real model, German course, image built by Claude): in a parcours
   and in a révision the student types an answer to a bound card in chat (once in a sentence,
@@ -193,6 +192,9 @@ the card → tutor turn.
   `probe.py --checker` chat scenario in four languages. Record the outcome here.
 
 ## Deviations
+
+- Phase 6 fixes an existing test clock flake outside the plan: the German and Dutch input-wall
+  tests import the shared autouse `fixed_clock` fixture so comparisons cannot cross a minute.
 
 - Phase 3 changes the SQLite Alembic environment for all migrations: foreign keys are disabled
   during batch rebuilds, then checked inside a transaction against the pre-existing violations.

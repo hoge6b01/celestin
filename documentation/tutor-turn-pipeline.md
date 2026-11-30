@@ -62,18 +62,16 @@ Assembled by `app/services/prompt_service.py`, in this order, every round:
    overview per chapter (`prompt_service.revision_system_text`, `curriculum_render.revision_packs`
    and `revision_overview`): one cached prefix per selection, pinned per language by
    `system_text_sha*_revision.txt`.
-2. Tool declarations for the mode, in a fixed order: the two board tools, then — in the parcours
-   only — the two section tools, `propose_next_step` and `skip_section` (spec 019, declared after
-   them so the five before it keep their bytes): six tools. A discussion is offered the board pair and nothing
-   else, so the declarations it shares with the parcours keep their exact bytes. A révision (spec 020)
-   is offered the board pair and `record_result`, declared after every other tool. The board pair is
-   pinned by `tests/fixtures/board_declarations.json`, the four after it by `path_declarations.json`.
+2. Tool declarations for the mode, in a fixed order. The board pair is pinned by
+   `tests/fixtures/board_declarations.json`; the parcours declarations after it are pinned by
+   `path_declarations.json`. `propose_answer` is appended last in text parcours and révision.
+   Realtime declarations exclude it, and `/api/voice/tool` refuses it.
 
    | Mode | Tools |
    |---|---|
-   | parcours | `display_board`, `clear_board`, `start_section`, `complete_section`, `propose_next_step`, `skip_section` |
+   | parcours | `display_board`, `clear_board`, `start_section`, `complete_section`, `propose_next_step`, `skip_section`, `propose_answer` |
    | discussion | `display_board`, `clear_board` |
-   | revision | `display_board`, `clear_board`, `record_result` |
+   | revision | `display_board`, `clear_board`, `record_result`, `propose_answer` |
 3. The transcript, oldest first: in the parcours the live séance's entries then the learner's
    message (nothing of earlier séances), in a discussion or a révision the stored conversation then the message.
 4. A short `developer` message with the date and time in the learner's timezone (`TIMEZONE`,
@@ -112,8 +110,9 @@ breakpoint is varying; `scripts/smoke.py` fails loudly on exactly that.
 `app/services/tutor_service.py`. Each round streams a model response, collecting text and tool
 calls. If no tool was called, the turn ends. Otherwise every call is validated and executed with a
 `TurnContext` (the curriculum and the request's progress), its result appended, and another round
-begins. A successful section tool commits its transition through the context (`ctx.commit`: persist, then
-adopt) before the next call, so « complete 5, then start 6 » inside one turn sees the new state; a
+begins. If a round successfully calls `propose_answer`, all calls in that round run, then the turn
+ends without another model round; multiple proposals from the same message are preserved. A
+successful section tool commits its transition through the context (`ctx.commit`: persist, then adopt) before the next call, so « complete 5, then start 6 » inside one turn sees the new state; a
 failed write is a tool error and no event. `MAX_TOOL_ROUNDS` bounds it; hitting the bound ends the
 turn cleanly with `reason: max_rounds` rather than hanging.
 
@@ -130,9 +129,10 @@ the learner the same thing for the same call.
 `/api/voice/tool` takes a tool name from the browser, so the gate is what makes the mode a
 server-side fact rather than a prompt-level hope.
 
-Board tools have no server-side effect. They validate, and return the card to emit. The browser holds
-the board, so a failed turn cannot corrupt it. Section tools are the same shape with one addition:
-their result text (the section brief, or what comes next after a completion or a skip) goes back to the model as
+Board tools validate and return the card to emit. A bound `display_board` also prepares a
+presentation, stored atomically with the turn, and returns its `exercise_id` to the model both live
+and on replay. A failed turn does not store that presentation. Section tools are the same shape
+with one addition: their result text (the section brief, or what comes next after a completion or a skip) goes back to the model as
 `{"ok": true, "result": …}`, and on later turns `registry.replay_output` recomputes that text from
 the curriculum and the stored entry (a `start_section` replays with the `review` it was called
 with, spec 018; a `complete_section` or `skip_section` with the sections its event named, recorded
@@ -158,7 +158,8 @@ changing it means changing `frontend/src/lib/tutor/types.ts`, the golden transcr
 | `turn.start` | `turn_id` | turn is in flight |
 | `text.delta` | `block_id`, `text` | append to the entry for that block, creating it on first delta |
 | `board.set` | `card`, `marker` | render the card, add it to the strip, insert the marker |
-| `turn.stored` | `exercise_ids`, `message_id` | the successfully stored turn enables its eligible bound cards |
+| `turn.stored` | `exercise_ids`, `message_id` | after a successful store, enables eligible cards and proposals for that learner message; `message_id` is null without a learner message |
+| `answer.proposed` | `exercise_id`, `answer`, `message_id`, `marker` | attaches a candidate to the learner's message; it remains disabled until the matching `turn.stored` |
 | `board.clear` | `marker` | empty the board, keep the strip |
 | `section.start` | `section_id`, `review`, `marker` | set the active section unless it is a review (and remove it from skipped, spec 019), insert the marker |
 | `section.done` | `section_id`, `next_section_id`, `marker` | move the section to done, clear active, insert the marker |
@@ -171,8 +172,12 @@ changing it means changing `frontend/src/lib/tutor/types.ts`, the golden transcr
 `block_id` is what keeps ordering honest: each contiguous run of text between tool calls is its own
 block, so "text, board, more text" lands as three ordered entries rather than one merged blob.
 
-Tool arguments are deliberately **not** streamed. They are buffered until complete, because a tool
-cannot execute on half a JSON object. Prose appears progressively; a board card appears at once.
+Tool arguments are deliberately **not** streamed as raw calls. They are buffered until complete,
+because a tool cannot execute on half a JSON object. Prose appears progressively; a board card
+appears at once. A successful proposal's candidate is explicitly carried by `answer.proposed` and
+stored as a tool entry with its `message_id`. The browser confirms it via `POST /api/answers`; only
+that learner submission invokes the checker. A failed store emits no `turn.stored`, and the chip
+stays disabled. See [answer-checker.md](./answer-checker.md#chat-candidates-023c).
 
 ## Errors
 
@@ -186,8 +191,8 @@ The split is whether the first byte has gone out.
 - **After**: the status line is already 200, so everything becomes an `error` event followed by
   `turn.end`. The learner's message stays in the transcript and retry works without retyping.
 
-Client-visible messages are French and generic. Stack traces, prompt content, pack content and key
-material stay in the logs.
+Client-visible errors are localized and generic. Logs contain metadata and sanitized stack frames,
+never learner messages, candidates, answers, prompts, keys or material text.
 
 ## Board content is typed, not Markdown
 

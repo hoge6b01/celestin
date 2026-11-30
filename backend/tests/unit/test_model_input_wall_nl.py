@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 
 from app.domain.locale import LOCALES
-from tests.unit.test_model_input_wall import _developer_text, _run
+from tests.unit.test_model_input_wall import _developer_text, _run, fixed_clock  # noqa: F401
 
 RENDER = Path(__file__).parents[1] / "fixtures" / "render"
 
