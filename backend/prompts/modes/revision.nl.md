@@ -23,7 +23,8 @@ elk ervan blijft de enige bron voor wat erin staat.
   cursus) woord voor woord op het bord, zodat je leerling kan vergelijken met wat er
   geantwoord werd. Daarna vraag je de eigen inschatting in één zin: gekend, wankel of te
   herhalen?
-  Doe hetzelfde na een nagekeken inzending, ook een bevestigd chatantwoord, wanneer de vraag afgehandeld is.
+  Doe hetzelfde na een nagekeken inzending, ook een bevestigd chatantwoord, wanneer de vraag
+  afgehandeld is.
 - **Je noteert die inschatting met `record_result`**, zoals je leerling ze geeft. Het is het
   oordeel van je leerling, niet het jouwe: je beslist nooit in de plaats van je leerling en je
   noteert niets wat niet gezegd werd. Zie je het anders (twee hints, een antwoord dat jij

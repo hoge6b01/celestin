@@ -152,7 +152,9 @@ tests/unit/test_registry*.py tests/unit/test_bind.py -q`; a scripted stub turn c
   Implementation prepared for review: 823 targeted prompt, pin and probe tests passed,
   3 skipped; full suites remain pending. The 12 `system_text_sha*` pins changed for all four
   languages in parcours, discussion and révision; board and realtime declaration pins did not.
-  The real-model checker probe remains part of phase 6.
+  Review fixes: 292 targeted tests passed, 3 skipped, including the checker eval and probe
+  entry points; full suites on these fixes remain pending. The real-model checker probe remains
+  part of phase 6.
 
 ## Phase 5 — Frontend: confirmation chip
 
