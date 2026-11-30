@@ -119,3 +119,44 @@ describe("TutorCaption", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
+
+it("shows the chat confirmation on a phone and hides it during voice", () => {
+  const entries: TranscriptEntry[] = [
+    {
+      id: "1",
+      role: "learner",
+      text: "374",
+      messageId: "m",
+      proposals: [{ exerciseId: "e", answer: "374", messageId: "m", stored: true, used: false }],
+    },
+  ];
+  const proposalControls = {
+    boards: [
+      { kind: "exercise" as const, title: "T", statement: "S", exercise_id: "e", eligible: true },
+    ],
+    busy: false,
+    submit: vi.fn(async () => {}),
+  };
+  const { rerender } = render(
+    <TutorCaption
+      entries={entries}
+      status="idle"
+      voice={VOICE}
+      onRetry={vi.fn()}
+      onShowBoard={vi.fn()}
+      proposalControls={proposalControls}
+    />,
+  );
+  expect(screen.getByRole("form", { name: "Réponse du chat" })).toBeTruthy();
+  rerender(
+    <TutorCaption
+      entries={entries}
+      status="idle"
+      voice={{ ...VOICE, phase: "listening" }}
+      onRetry={vi.fn()}
+      onShowBoard={vi.fn()}
+      proposalControls={proposalControls}
+    />,
+  );
+  expect(screen.queryByRole("form", { name: "Réponse du chat" })).toBeNull();
+});

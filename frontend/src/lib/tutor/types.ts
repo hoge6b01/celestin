@@ -226,12 +226,9 @@ export type Verdict =
   | "form_unchecked"
   | "undecided";
 export type Basis = "material" | "computed" | "both";
-export type SubmissionRequest = {
-  exercise_id: string;
-  answer: string;
-  source: "card" | "choice";
-  request_id: string;
-};
+export type SubmissionRequest = { exercise_id: string; answer: string; request_id: string } & (
+  { source: "card" | "choice"; message_id?: never } | { source: "chat"; message_id: string }
+);
 export type SubmissionResponse = {
   submission_id: string;
   exercise_id: string;
@@ -240,9 +237,10 @@ export type SubmissionResponse = {
   expected?: string | null;
   reason?: string | null;
 };
-export type CardSubmission = SubmissionResponse & { answer: string };
+export type CardSubmission = SubmissionResponse & { answer: string; message_id?: string };
 export type CheckableCard = {
   exercise_id?: string | null;
+  exercise_ref?: string | null;
   status?: "material" | "agrees" | "computed" | "needs_review" | null;
   eligible?: boolean | null;
   reason?: string | null;
@@ -447,7 +445,23 @@ export type NextStep = { kind: "step" } | { kind: "section"; sectionId: string }
 
 export type TurnEndReason = "end" | "max_rounds" | "cancelled";
 
+export type AnswerProposedEvent = {
+  event: "answer.proposed";
+  exercise_id: string;
+  answer: string;
+  message_id: string;
+  marker: string;
+};
+export type AnswerProposal = {
+  exerciseId: string;
+  answer: string;
+  messageId: string;
+  stored: boolean;
+  used: boolean;
+};
+
 export type TutorEvent =
+  | AnswerProposedEvent
   | { event: "turn.start"; turn_id: string }
   | { event: "turn.stored"; exercise_ids: string[]; message_id: string | null }
   | { event: "text.delta"; block_id: number; text: string }
@@ -525,6 +539,7 @@ export type StoredEntry = {
   section_id?: string | null;
   outcome?: RevisionOutcome | null;
   submission_id?: string;
+  message_id?: string | null;
   exercise_id?: string;
   answer?: string;
   verdict?: Verdict;
@@ -631,7 +646,14 @@ export type RevisionView = {
 
 /** What the browser renders. */
 export type TranscriptEntry =
-  | { id: string; role: "learner"; text: string; spoken?: true }
+  | {
+      id: string;
+      role: "learner";
+      text: string;
+      spoken?: true;
+      messageId?: string;
+      proposals?: AnswerProposal[];
+    }
   | {
       id: string;
       role: "tutor";

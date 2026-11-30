@@ -25,6 +25,7 @@ import {
 import { useVisualViewport } from "@/hooks/use-visual-viewport";
 import { useCourseLanguage } from "@/lib/course-language";
 import { statusLabel } from "@/lib/tutor/labels";
+import { AnswerProposal, type ProposalControls } from "./answer-proposal";
 import type { TranscriptEntry } from "@/lib/tutor/types";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages";
@@ -55,9 +56,11 @@ export function TutorCaption({
   onRetry,
   onShowBoard,
   action,
+  proposalControls,
 }: {
   entries: TranscriptEntry[];
   status: SessionStatus;
+  proposalControls?: ProposalControls | undefined;
   /** Absent: the mode has no voice (a révision, spec 020 D5), so no telephone. */
   voice?: VoiceControls;
   onRetry: () => void;
@@ -141,6 +144,24 @@ export function TutorCaption({
         {action}
         {voiceControls && <CallButton voice={voice} status={status} className="size-10" />}
       </div>
+      {proposalControls &&
+        !live &&
+        entries
+          .filter((entry) => entry.role === "learner" && entry.proposals?.some((p) => !p.used))
+          .slice(-1)
+          .map(
+            (entry) =>
+              entry.role === "learner" &&
+              entry.proposals
+                ?.filter((p) => !p.used)
+                .map((proposal, index) => (
+                  <AnswerProposal
+                    key={`${proposal.messageId}-${index}`}
+                    proposal={proposal}
+                    controls={proposalControls}
+                  />
+                )),
+          )}
       {status === "error" && !live && (
         <button
           type="button"
@@ -160,6 +181,7 @@ export function TutorCaption({
           </SheetHeader>
           <Transcript
             entries={entries}
+            proposalControls={proposalControls}
             onShowBoard={(index) => {
               setOpen(false);
               onShowBoard(index);
@@ -175,9 +197,11 @@ export function TutorCaption({
 function Transcript({
   entries,
   onShowBoard,
+  proposalControls,
 }: {
   entries: TranscriptEntry[];
   onShowBoard: (index: number) => void;
+  proposalControls?: ProposalControls | undefined;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   // Once, on opening: the conversation is read from its end, then left where she scrolls it.
@@ -187,7 +211,12 @@ function Transcript({
   return (
     <div ref={ref} className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-4 py-4">
       {entries.map((entry) => (
-        <Entry key={entry.id} entry={entry} onShowBoard={onShowBoard} />
+        <Entry
+          key={entry.id}
+          entry={entry}
+          onShowBoard={onShowBoard}
+          proposalControls={proposalControls}
+        />
       ))}
     </div>
   );

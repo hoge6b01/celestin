@@ -274,6 +274,7 @@ describe("submission transport", () => {
       (call) => JSON.parse(String(call[1]?.body)) as { request_id: string },
     );
     expect(sent[0]?.request_id).toBe(sent[1]?.request_id);
+    expect(sent[0]).not.toHaveProperty("message_id");
     expect(sent[0]?.request_id).toBe("0a".repeat(16));
     expect(transport).toHaveBeenCalledWith({ message: null }, expect.any(AbortSignal));
     await waitFor(() => expect(hook.current.board).toMatchObject({ submission: result }));

@@ -11,6 +11,7 @@ import { NO_VOICE } from "./no-voice";
 import type { DictationDeps } from "./use-dictation";
 import type { PhotoDeps } from "./use-photo-work";
 import type { WebcamDeps } from "./webcam-camera";
+import type { ProposalControls } from "./answer-proposal";
 import { Countdown, Entry } from "./transcript";
 import { TutorCaption } from "./tutor-caption";
 import type { SessionStatus } from "./use-tutor-session";
@@ -20,6 +21,7 @@ import type { TranscriptEntry } from "@/lib/tutor/types";
 type TutorColumnProps = {
   entries: TranscriptEntry[];
   status: SessionStatus;
+  proposalControls?: ProposalControls | undefined;
   /** Voice controls (003). `supported` false keeps the telephone inert; absent, the mode
    *  has no voice at all (a révision, spec 020 D5) and there is no telephone. */
   voice?: VoiceControls;
@@ -92,6 +94,7 @@ function TutorHeader({
 export function TutorColumn({
   entries,
   status,
+  proposalControls,
   voice: voiceControls,
   onSend,
   onCancel,
@@ -161,6 +164,7 @@ export function TutorColumn({
         <TutorCaption
           entries={entries}
           status={status}
+          proposalControls={voiceOn ? undefined : proposalControls}
           {...(call ? { voice } : {})}
           onRetry={onRetry}
           onShowBoard={onShowBoard}
@@ -184,7 +188,12 @@ export function TutorColumn({
         className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-4 py-4"
       >
         {entries.map((entry) => (
-          <Entry key={entry.id} entry={entry} onShowBoard={onShowBoard} />
+          <Entry
+            key={entry.id}
+            entry={entry}
+            onShowBoard={onShowBoard}
+            proposalControls={voiceOn ? undefined : proposalControls}
+          />
         ))}
 
         {streaming && entries.at(-1)?.role !== "tutor" && (

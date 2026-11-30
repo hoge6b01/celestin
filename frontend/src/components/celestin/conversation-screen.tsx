@@ -53,6 +53,11 @@ export function ConversationScreen({
     <TutorColumn
       entries={session.entries}
       status={session.status}
+      proposalControls={
+        revision
+          ? { boards: session.boards, busy: session.status === "streaming", submit: session.submit }
+          : undefined
+      }
       {...(voice ? { voice } : {})}
       onSend={send}
       onCancel={session.cancel}

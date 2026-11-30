@@ -172,4 +172,4 @@ def bind(card: ExerciseCard | CheckQuestionCard, ctx: TurnContext):
     ctx.presentations.append(PendingPresentation(exercise_id, ctx.course_id, chapter_id, section_id, version, binding, status))
     log.info("exercise_bound", extra={"user_id": ctx.user_id, "chapter_id": chapter_id,
                                       "exercise_id": exercise_id, "mode": ctx.mode, "status": status})
-    return bound_cls.model_validate({**data, "exercise_id": exercise_id, "status": status}), None
+    return bound_cls.model_validate({**data, "exercise_id": exercise_id, "exercise_ref": exercise_ref, "status": status}), None

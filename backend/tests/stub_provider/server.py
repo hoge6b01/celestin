@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -31,6 +32,18 @@ def select(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> tuple
     if "start_section" in tool_names and ("start_section" in text or none_active or (not started and not active)):
         return "start_section", {"section_id": "uebungen"}
     if text.startswith("antwort zu "):
+        return None
+    if "propose_answer" in tool_names and "chatantwort" in text:
+        match = re.search(r"\b\d+(?:[,.]\d+)?(?:\s*m)?\b", user)
+        for message in reversed(history):
+            if message.get("role") != "tool":
+                continue
+            try:
+                output = json.loads(message.get("content", ""))
+            except (TypeError, ValueError):
+                continue
+            if match and isinstance(output, dict) and isinstance(output.get("exercise_id"), str):
+                return "propose_answer", {"exercise_id": output["exercise_id"], "answer": match.group()}
         return None
     if "auswahl" in text:
         return "display_board", {"card": {"kind": "check_question", "question": "Welche Zahl?",

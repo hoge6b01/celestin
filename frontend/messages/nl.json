@@ -972,5 +972,11 @@
   "revision_reset_review": "Zoals in het materiaal",
   "revision_label_failed": "De markering kon niet worden gewijzigd.",
   "revision_exercise_ref": "Oefening {ref}",
-  "revision_variant_quoted": "“{text}”"
+  "revision_variant_quoted": "“{text}”",
+  "proposal_label": "Antwoord uit de chat",
+  "proposal_answer": "Je antwoord",
+  "proposal_exercise": "Kies een oefening",
+  "proposal_check": "Controleren",
+  "proposal_checked": "Gecontroleerd",
+  "proposal_unavailable": "Niet beschikbaar"
 }

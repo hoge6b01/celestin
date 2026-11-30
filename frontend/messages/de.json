@@ -972,5 +972,11 @@
   "revision_reset_review": "Wie im Material",
   "revision_label_failed": "Die Markierung konnte nicht geändert werden.",
   "revision_exercise_ref": "Aufgabe {ref}",
-  "revision_variant_quoted": "„{text}“"
+  "revision_variant_quoted": "„{text}“",
+  "proposal_label": "Antwort aus dem Chat",
+  "proposal_answer": "Deine Antwort",
+  "proposal_exercise": "Aufgabe auswählen",
+  "proposal_check": "Prüfen",
+  "proposal_checked": "Geprüft",
+  "proposal_unavailable": "Nicht verfügbar"
 }

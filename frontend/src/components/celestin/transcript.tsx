@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import { RichText } from "./board-blocks";
+import { AnswerProposal, type ProposalControls } from "./answer-proposal";
 import type { TranscriptEntry } from "@/lib/tutor/types";
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -29,9 +30,11 @@ export function Countdown({ capAt }: { capAt: number }) {
 export const Entry = memo(function Entry({
   entry,
   onShowBoard,
+  proposalControls,
 }: {
   entry: TranscriptEntry;
   onShowBoard: (i: number) => void;
+  proposalControls?: ProposalControls | undefined;
 }) {
   const language = useCourseLanguage();
   if (entry.role === "marker") {
@@ -54,14 +57,24 @@ export const Entry = memo(function Entry({
 
   if (entry.role === "learner") {
     return (
-      <p
-        lang={language}
-        className="ml-auto w-fit max-w-[85%] rounded-lg rounded-br-sm bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-primary-foreground"
-      >
-        {entry.spoken && <SpokenMark className="text-primary-foreground/80" />}
-        {/* Her own words, but an answer picked on the board carries $…$ (002 R8.3). */}
-        <RichText text={entry.text} />
-      </p>
+      <div>
+        <p
+          lang={language}
+          className="ml-auto w-fit max-w-[85%] rounded-lg rounded-br-sm bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-primary-foreground"
+        >
+          {entry.spoken && <SpokenMark className="text-primary-foreground/80" />}
+          <RichText text={entry.text} />
+        </p>
+        {proposalControls &&
+          !entry.spoken &&
+          entry.proposals?.map((proposal, index) => (
+            <AnswerProposal
+              key={`${proposal.messageId}-${index}`}
+              proposal={proposal}
+              controls={proposalControls}
+            />
+          ))}
+      </div>
     );
   }
 

@@ -972,5 +972,11 @@
   "revision_reset_review": "As in the material",
   "revision_label_failed": "Could not change this label.",
   "revision_exercise_ref": "Exercise {ref}",
-  "revision_variant_quoted": "“{text}”"
+  "revision_variant_quoted": "“{text}”",
+  "proposal_label": "Answer from chat",
+  "proposal_answer": "Your answer",
+  "proposal_exercise": "Choose exercise",
+  "proposal_check": "Check",
+  "proposal_checked": "Checked",
+  "proposal_unavailable": "Unavailable"
 }

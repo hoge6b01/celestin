@@ -254,3 +254,24 @@ test("Rückblick zeigt geprüfte Aufgaben und korrigiert die Wiederholungsmarkie
     .click();
   await expect(chapter.getByText("Geprüfte Aufgaben", { exact: true })).toBeVisible();
 });
+
+test("Chatantwort bestätigen und Urteil auf der Karte sehen", async ({ page }) => {
+  await login(page);
+  await send(page, "Aufgabe");
+  await expect(page.getByLabel("Deine Antwort")).toBeEnabled({ timeout: 15_000 });
+  await send(page, "Meine Chatantwort ist 3740 m.");
+  const proposal = page.getByRole("form", { name: "Antwort aus dem Chat" });
+  await expect(proposal.getByLabel("Deine Antwort")).toHaveValue("3740 m");
+  await expect(proposal.getByRole("button", { name: "Prüfen" })).toBeEnabled();
+  const posted = page.waitForResponse(
+    (response) => response.url().endsWith("/api/answers") && response.request().method() === "POST",
+  );
+  await proposal.getByRole("button", { name: "Prüfen" }).click();
+  const response = await posted;
+  expect(response.status()).toBe(200);
+  expect(response.request().postDataJSON()).toMatchObject({ source: "chat", answer: "3740 m" });
+  expect(response.request().postDataJSON().message_id).toBeTruthy();
+  await expect(page.getByText("Stimmt mit der Lösung in deinem Material überein.")).toBeVisible();
+  await expect(page.getByText("Geprüft", { exact: true })).toBeVisible();
+  await expect(page.getByPlaceholder("Schreib Célestin…")).toBeEnabled();
+});

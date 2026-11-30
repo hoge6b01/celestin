@@ -233,11 +233,13 @@ class CheckQuestionCard(_Card):
 
 class BoundExerciseCard(ExerciseCard):
     exercise_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    exercise_ref: str | None = Field(default=None, exclude_if=lambda value: value is None)
     status: Literal["material", "agrees", "computed", "needs_review"]
 
 
 class BoundCheckQuestionCard(CheckQuestionCard):
     exercise_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    exercise_ref: str | None = Field(default=None, exclude_if=lambda value: value is None)
     status: Literal["material", "agrees", "computed", "needs_review"]
 
 
@@ -280,7 +282,7 @@ _CARD = TypeAdapter(BoardCard)
 
 def clean_card(value: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in value.items() if k not in
-            {"correct_option_id", "feedback", "exercise_id", "status", "eligible", "reason"}}
+            {"correct_option_id", "feedback", "exercise_id", "exercise_ref", "status", "eligible", "reason"}}
 
 
 def read_card(value: Any) -> BoardCard:

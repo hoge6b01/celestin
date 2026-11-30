@@ -34,11 +34,17 @@ def test_pack_card_replaces_model_statement_and_creates_pending_presentation():
     result = show({"kind": "exercise", "title": "Aufgabe", "statement": "erfunden",
                    "check": {"exercise": "6.1.1"}}, ctx)
     assert result.card.statement == "Berechne 2+2."
+    assert result.card.exercise_ref == "6.1.1"
     assert result.card.status == "agrees" and result.card.exercise_id == ctx.presentations[0].id
     assert registry.output_of(result) == {"exercise_id": result.card.exercise_id}
     from app.api.schemas.chat import ToolEntry
     entry = ToolEntry(kind="tool", name="display_board", arguments={"card": result.card.model_dump(mode="json")})
     assert registry.replay_output(entry, ctx) == registry.output_of(result)
+    from app.api.stored import stored_entry
+    from app.domain.board import clean_card
+    shown = stored_entry(entry, "de", "parcours", eligibility={result.card.exercise_id: (True, None)})
+    assert shown.arguments["card"]["exercise_ref"] == "6.1.1"
+    assert "exercise_ref" not in clean_card(entry.arguments["card"])
     assert ctx.presentations[0].binding == {"exercise": "6.1.1"}
     assert ctx.presentations[0].content_version == 4
     assert "number 4" not in result.card.model_dump_json()

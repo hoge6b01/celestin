@@ -140,6 +140,19 @@ export function applySubmission(state: SessionState, submission: CardSubmission)
       ? { ...card, submission }
       : card,
   );
+  if (submission.message_id) {
+    return {
+      ...updated,
+      entries: updated.entries.map((entry) =>
+        entry.role === "learner" && entry.messageId === submission.message_id
+          ? {
+              ...entry,
+              proposals: (entry.proposals ?? []).map((proposal) => ({ ...proposal, used: true })),
+            }
+          : entry,
+      ),
+    };
+  }
   return appendLearner(updated, submission.answer);
 }
 
@@ -159,14 +172,60 @@ export function reduce(state: SessionState, event: SessionEvent): SessionState {
     case "turn.start":
       return { ...state, blocks: {}, nextStep: null };
 
-    case "turn.stored":
-      return mapBoards(state, (card) =>
+    case "answer.proposed": {
+      if (state.voice) return state;
+      let index = state.entries.length - 1;
+      while (index >= 0 && state.entries[index]?.role !== "learner") index--;
+      if (index < 0) return state;
+      const entries = [...state.entries];
+      const learner = entries[index];
+      if (
+        !learner ||
+        learner.role !== "learner" ||
+        learner.spoken ||
+        (learner.messageId && learner.messageId !== event.message_id)
+      )
+        return state;
+      entries[index] = {
+        ...learner,
+        messageId: event.message_id,
+        proposals: [
+          ...(learner.proposals ?? []),
+          {
+            exerciseId: event.exercise_id,
+            answer: event.answer,
+            messageId: event.message_id,
+            stored: false,
+            used: false,
+          },
+        ],
+      };
+      return { ...state, entries };
+    }
+
+    case "turn.stored": {
+      const marked = {
+        ...state,
+        entries: state.entries.map((entry) =>
+          entry.role === "learner" && entry.messageId === event.message_id
+            ? {
+                ...entry,
+                proposals: (entry.proposals ?? []).map((proposal) => ({
+                  ...proposal,
+                  stored: true,
+                })),
+              }
+            : entry,
+        ),
+      };
+      return mapBoards(marked, (card) =>
         (card.kind === "exercise" || card.kind === "check_question") &&
         card.exercise_id &&
         card.eligible == null
           ? { ...card, eligible: event.exercise_ids.includes(card.exercise_id), reason: null }
           : card,
       );
+    }
 
     case "text.delta": {
       const known = state.blocks[event.block_id];
@@ -453,14 +512,44 @@ export function sessionFromEntries(entries: StoredEntry[]): SessionState {
         basis: entry.basis,
         ...(entry.expected != null ? { expected: entry.expected } : {}),
         ...(entry.reason != null ? { reason: entry.reason } : {}),
+        ...(entry.message_id ? { message_id: entry.message_id } : {}),
       });
       state = reduce(state, { event: "turn.start", turn_id: "" });
     } else if (entry.kind === "learner") {
       state = appendLearner(state, entry.text ?? "");
+      if (entry.id) {
+        const last = state.entries.length - 1;
+        const learner = state.entries[last];
+        if (learner?.role === "learner")
+          state = {
+            ...state,
+            entries: state.entries.map((e, i) =>
+              i === last ? { ...learner, messageId: entry.id! } : e,
+            ),
+          };
+      }
       state = reduce(state, { event: "turn.start", turn_id: "" });
     } else if (entry.kind === "tutor") {
       state = reduce(state, { event: "text.delta", block_id: block, text: entry.text ?? "" });
       block += 1;
+    } else if (
+      entry.name === "propose_answer" &&
+      entry.message_id &&
+      typeof entry.arguments?.["exercise_id"] === "string" &&
+      typeof entry.arguments?.["answer"] === "string"
+    ) {
+      state = reduce(state, {
+        event: "answer.proposed",
+        exercise_id: entry.arguments["exercise_id"],
+        answer: entry.arguments["answer"],
+        message_id: entry.message_id,
+        marker,
+      });
+      state = reduce(state, {
+        event: "turn.stored",
+        exercise_ids: [],
+        message_id: entry.message_id,
+      });
     } else if (entry.name === "display_board") {
       const card = entry.arguments?.["card"] as BoardCard | undefined;
       if (card) state = reduce(state, { event: "board.set", card, marker });
@@ -692,16 +781,23 @@ function useSession(options: ParcoursSessionOptions | TransportSessionOptions) {
   );
 
   const submit = useCallback(
-    async (exerciseId: string, answer: string, source: "card" | "choice") => {
+    async (
+      exerciseId: string,
+      answer: string,
+      source: "card" | "choice" | "chat",
+      messageId?: string,
+    ) => {
       if (abortRef.current || resettingRef.current || submittingRef.current) return;
       submittingRef.current = true;
       setStatus("streaming");
-      const body: SubmissionRequest = {
-        exercise_id: exerciseId,
-        answer,
-        source,
-        request_id: requestId(),
-      };
+      if (source === "chat" && !messageId) {
+        submittingRef.current = false;
+        setStatus("idle");
+        return;
+      }
+      const common = { exercise_id: exerciseId, answer, request_id: requestId() };
+      const body: SubmissionRequest =
+        source === "chat" ? { ...common, source, message_id: messageId! } : { ...common, source };
       try {
         // Preserve the learner's order: a stopped turn's report must land first.
         if (pendingReportRef.current) await pendingReportRef.current;
@@ -721,7 +817,13 @@ function useSession(options: ParcoursSessionOptions | TransportSessionOptions) {
             await new Promise((resolve) => setTimeout(resolve, 200));
           }
         }
-        apply((prev) => applySubmission(prev, { ...result, answer }));
+        apply((prev) =>
+          applySubmission(prev, {
+            ...result,
+            answer,
+            ...(source === "chat" ? { message_id: messageId! } : {}),
+          }),
+        );
         onSubmissionRef.current?.();
         submittingRef.current = false;
         await run({ message: null }, stateRef.current.history.length);

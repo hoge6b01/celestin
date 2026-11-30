@@ -139,22 +139,17 @@ tests/unit/test_registry*.py tests/unit/test_bind.py -q`; a scripted stub turn c
 **Goal:** Célestin proposes instead of judging a chat answer to a bound card.
 **Verify:** pins diff read; `scripts/probe.py --checker` has a chat scenario (run in phase 6).
 
-- [ ] 4.1 `tutor.<lang>.md` (4): when the student answers a checkable card in chat, call
+- [x] 4.1 `tutor.<lang>.md` (4): when the student answers a checkable card in chat, call
   `propose_answer` with the card's exercise id and the answer exactly as written (only the answer
   part), say no verdict, end the turn; the student confirms with the button. Never propose for an
   unbound card or a non-answer.
-- [ ] 4.2 `modes/revision.<lang>.md`: after a confirmed chat submission, as after a card: show the
+- [x] 4.2 `modes/revision.<lang>.md`: after a confirmed chat submission, as after a card: show the
   course's wording and ask for the self-assessment. Deliberate `system_text_sha*` changes.
-- [ ] 4.3 `scripts/probe.py --checker`: one chat-answer scenario per language (pass: proposes
+- [x] 4.3 `scripts/probe.py --checker`: one chat-answer scenario per language (pass: proposes
   with a verbatim answer, gives no verdict; after confirmation the §14.3 criteria apply).
   Not in pytest.
 
-  Implementation prepared for review: 823 targeted prompt, pin and probe tests passed,
-  3 skipped; full suites remain pending. The 12 `system_text_sha*` pins changed for all four
-  languages in parcours, discussion and révision; board and realtime declaration pins did not.
-  Review fixes: 292 targeted tests passed, 3 skipped, including the checker eval and probe
-  entry points; full suites on these fixes remain pending. The real-model checker probe remains
-  part of phase 6.
+  Verification: full suites run by Claude, 30.11.2026: backend 6558 passed, 15 skipped. 12 system_text_sha* pins changed deliberately; board and realtime pins unchanged. The real-model checker probe runs in phase 6. Approved by the owner.
 
 ## Phase 5 — Frontend: confirmation chip
 
@@ -178,6 +173,11 @@ the card → tutor turn.
   posted; 409 `exercise_unavailable` shown; reload replay; révision page; no chip in discussion
   or voice.
 
+  Implementation prepared for review: 91 targeted frontend tests and 209 targeted backend tests
+  passed; the four message catalogs have matching keys. The new Playwright stub scenario could
+  not start in the sandbox (socket creation denied). Full frontend and backend suites and the
+  browser scenario remain pending. No pins changed.
+
 ## Phase 6 — Documentation, release checks, owner walkthrough
 
 **Goal:** 023c complete. **Verify:** below.
@@ -200,3 +200,8 @@ the card → tutor turn.
 - D28 describes ending after a proposal as tutor behaviour. The server enforces the stricter
   rule: after all calls in a model round have run, a successful proposal ends the turn without
   another model round. This intentionally preserves multiple proposals in the same round.
+
+- Phase 5 adds a server-owned `exercise_ref` to newly bound material cards and their read view,
+  so the selector can label them by reference. Older cards fall back to their displayed statement;
+  the field is stripped from reported cards and model input. The Playwright check requires an
+  environment that permits local sockets.

@@ -972,5 +972,11 @@
   "revision_reset_review": "Comme dans le matériel",
   "revision_label_failed": "Impossible de modifier cette marque.",
   "revision_exercise_ref": "Exercice {ref}",
-  "revision_variant_quoted": "« {text} »"
+  "revision_variant_quoted": "« {text} »",
+  "proposal_label": "Réponse du chat",
+  "proposal_answer": "Ta réponse",
+  "proposal_exercise": "Choisir un exercice",
+  "proposal_check": "Vérifier",
+  "proposal_checked": "Vérifiée",
+  "proposal_unavailable": "Indisponible"
 }

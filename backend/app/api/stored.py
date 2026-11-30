@@ -33,6 +33,8 @@ def stored_entry(
             if isinstance(ident, str) and eligibility is not None and ident in eligibility:
                 eligible, reason = eligibility[ident]
                 card.update(exercise_id=ident, status=raw.get("status"), eligible=eligible, reason=reason)
+                if isinstance(raw.get("exercise_ref"), str):
+                    card["exercise_ref"] = raw["exercise_ref"]
             elif raw.get("status") == "needs_review" and eligibility is not None:
                 card["status"] = "needs_review"
             entry = entry.model_copy(update={"arguments": {**entry.arguments, "card": card}})

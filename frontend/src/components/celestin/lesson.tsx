@@ -173,6 +173,11 @@ function Lesson({
     <TutorColumn
       entries={session.entries}
       status={session.status}
+      proposalControls={{
+        boards: session.boards,
+        busy: session.status === "streaming" || voice.phase !== "off",
+        submit: session.submit,
+      }}
       voice={voice}
       onSend={send}
       onCancel={session.cancel}

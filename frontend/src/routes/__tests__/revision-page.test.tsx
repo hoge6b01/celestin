@@ -712,3 +712,47 @@ it("shows checked and review exercises and lets the learner change a label", asy
     expect(label).toHaveBeenCalledWith({ chapter_id: "h1", exercise: "6.1.2", review: null }),
   );
 });
+
+it("restores a chat proposal on the revision page and confirms it", async () => {
+  const entries: StoredEntry[] = [
+    {
+      kind: "tool",
+      name: "display_board",
+      arguments: {
+        card: {
+          kind: "exercise",
+          title: "T",
+          statement: "1 + 1",
+          exercise_id: "e1",
+          eligible: true,
+        },
+      },
+    },
+    { kind: "learner", id: "message", text: "2" },
+    {
+      kind: "tool",
+      name: "propose_answer",
+      message_id: "message",
+      arguments: { exercise_id: "e1", answer: "2" },
+    },
+  ];
+  const calls = mount({ read: view(revision(entries)) });
+  const form = await screen.findByRole("form", { name: "Réponse du chat" });
+  const answer = within(form).getByLabelText("Ta réponse");
+  expect((answer as HTMLInputElement).value).toBe("2");
+  fireEvent.change(answer, { target: { value: "3" } });
+  fireEvent.click(within(form).getByRole("button", { name: "Vérifier" }));
+  await waitFor(() =>
+    expect(
+      calls.some(
+        (call) =>
+          call.method === "POST" &&
+          call.path.endsWith("/api/answers") &&
+          (call.body as { source?: string; answer?: string; message_id?: string }).source ===
+            "chat" &&
+          (call.body as { answer?: string }).answer === "3" &&
+          (call.body as { message_id?: string }).message_id === "message",
+      ),
+    ).toBe(true),
+  );
+});
