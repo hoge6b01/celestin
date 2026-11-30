@@ -28,6 +28,7 @@ import { reportTurn } from "@/lib/tutor/voice/client";
 import type { VoiceEndReason } from "@/lib/tutor/voice/types";
 import {
   EMPTY_PROGRESS,
+  type AnswerProposedEvent,
   type BoardCard,
   type CardSubmission,
   type HistoryEntry,
@@ -133,6 +134,41 @@ function refuseUnstoredCards(state: SessionState): SessionState {
   );
 }
 
+function recordProposal(
+  state: SessionState,
+  event: AnswerProposedEvent,
+  stored: boolean,
+): SessionState {
+  if (state.voice) return state;
+  let index = state.entries.length - 1;
+  while (index >= 0 && state.entries[index]?.role !== "learner") index--;
+  if (index < 0) return state;
+  const entries = [...state.entries];
+  const learner = entries[index];
+  if (
+    !learner ||
+    learner.role !== "learner" ||
+    learner.spoken ||
+    (learner.messageId && learner.messageId !== event.message_id)
+  )
+    return state;
+  entries[index] = {
+    ...learner,
+    messageId: event.message_id,
+    proposals: [
+      ...(learner.proposals ?? []),
+      {
+        exerciseId: event.exercise_id,
+        answer: event.answer,
+        messageId: event.message_id,
+        stored,
+        used: false,
+      },
+    ],
+  };
+  return { ...state, entries };
+}
+
 export function applySubmission(state: SessionState, submission: CardSubmission): SessionState {
   const updated = mapBoards(state, (card) =>
     (card.kind === "exercise" || card.kind === "check_question") &&
@@ -143,14 +179,26 @@ export function applySubmission(state: SessionState, submission: CardSubmission)
   if (submission.message_id) {
     return {
       ...updated,
-      entries: updated.entries.map((entry) =>
-        entry.role === "learner" && entry.messageId === submission.message_id
-          ? {
-              ...entry,
-              proposals: (entry.proposals ?? []).map((proposal) => ({ ...proposal, used: true })),
-            }
-          : entry,
-      ),
+      entries: updated.entries.map((entry) => {
+        if (
+          entry.role !== "learner" ||
+          entry.messageId !== submission.message_id ||
+          !entry.proposals
+        )
+          return entry;
+        const matching = entry.proposals.findIndex(
+          (proposal) => !proposal.used && proposal.exerciseId === submission.exercise_id,
+        );
+        const index =
+          matching >= 0 ? matching : entry.proposals.findIndex((proposal) => !proposal.used);
+        if (index < 0) return entry;
+        return {
+          ...entry,
+          proposals: entry.proposals.map((proposal, i) =>
+            i === index ? { ...proposal, used: true } : proposal,
+          ),
+        };
+      }),
     };
   }
   return appendLearner(updated, submission.answer);
@@ -172,36 +220,8 @@ export function reduce(state: SessionState, event: SessionEvent): SessionState {
     case "turn.start":
       return { ...state, blocks: {}, nextStep: null };
 
-    case "answer.proposed": {
-      if (state.voice) return state;
-      let index = state.entries.length - 1;
-      while (index >= 0 && state.entries[index]?.role !== "learner") index--;
-      if (index < 0) return state;
-      const entries = [...state.entries];
-      const learner = entries[index];
-      if (
-        !learner ||
-        learner.role !== "learner" ||
-        learner.spoken ||
-        (learner.messageId && learner.messageId !== event.message_id)
-      )
-        return state;
-      entries[index] = {
-        ...learner,
-        messageId: event.message_id,
-        proposals: [
-          ...(learner.proposals ?? []),
-          {
-            exerciseId: event.exercise_id,
-            answer: event.answer,
-            messageId: event.message_id,
-            stored: false,
-            used: false,
-          },
-        ],
-      };
-      return { ...state, entries };
-    }
+    case "answer.proposed":
+      return recordProposal(state, event, false);
 
     case "turn.stored": {
       const marked = {
@@ -538,18 +558,17 @@ export function sessionFromEntries(entries: StoredEntry[]): SessionState {
       typeof entry.arguments?.["exercise_id"] === "string" &&
       typeof entry.arguments?.["answer"] === "string"
     ) {
-      state = reduce(state, {
-        event: "answer.proposed",
-        exercise_id: entry.arguments["exercise_id"],
-        answer: entry.arguments["answer"],
-        message_id: entry.message_id,
-        marker,
-      });
-      state = reduce(state, {
-        event: "turn.stored",
-        exercise_ids: [],
-        message_id: entry.message_id,
-      });
+      state = recordProposal(
+        state,
+        {
+          event: "answer.proposed",
+          exercise_id: entry.arguments["exercise_id"],
+          answer: entry.arguments["answer"],
+          message_id: entry.message_id,
+          marker,
+        },
+        true,
+      );
     } else if (entry.name === "display_board") {
       const card = entry.arguments?.["card"] as BoardCard | undefined;
       if (card) state = reduce(state, { event: "board.set", card, marker });

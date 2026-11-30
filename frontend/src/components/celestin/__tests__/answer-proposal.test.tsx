@@ -6,6 +6,7 @@ import type { ExerciseCard, TutorEvent } from "@/lib/tutor/types";
 import { withLocale } from "@/test/locale";
 import { AnswerProposal } from "../answer-proposal";
 import { Entry } from "../transcript";
+import { CardView } from "../whiteboard";
 import {
   appendLearner,
   applySubmission,
@@ -49,7 +50,7 @@ function learner(state: ReturnType<typeof reduce>) {
 }
 
 describe("chat proposals", () => {
-  it("activates only on matching stored signal and marks all proposals used on submission", () => {
+  it("activates only on matching stored signal and marks the proposal used on submission", () => {
     let state = appendLearner(EMPTY_SESSION, "374");
     state = reduce(state, event);
     expect(learner(state).proposals?.[0]?.stored).toBe(false);
@@ -236,4 +237,104 @@ it.each(["card", "choice"] as const)("omits message_id for %s submissions", asyn
   const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
   expect(body.source).toBe(source);
   expect(body).not.toHaveProperty("message_id");
+});
+
+it("marks only the matching proposal and leaves the other confirmable live and after reload", async () => {
+  const first = { ...event, exercise_id: "one", answer: "3,8 cm" };
+  const second = { ...event, exercise_id: "two", answer: "6,7 km" };
+  let state = reduce(EMPTY_SESSION, { event: "board.set", card: card("one", true), marker: "" });
+  state = reduce(state, { event: "board.set", card: card("two", true), marker: "" });
+  state = appendLearner(state, "a) 3,8 cm, b) 6,7 km");
+  state = reduce(state, first);
+  state = reduce(state, second);
+  state = reduce(state, { event: "turn.stored", exercise_ids: [], message_id: "m" });
+  state = applySubmission(state, {
+    ...submission,
+    exercise_id: "one",
+    answer: "3,8 cm",
+    message_id: "m",
+  });
+  expect(learner(state).proposals?.map((p) => p.used)).toEqual([true, false]);
+  const restored = sessionFromEntries([
+    { kind: "tool", name: "display_board", arguments: { card: card("one", true) } },
+    { kind: "tool", name: "display_board", arguments: { card: card("two", true) } },
+    { kind: "learner", id: "m", text: "a) 3,8 cm, b) 6,7 km" },
+    {
+      kind: "tool",
+      name: "propose_answer",
+      message_id: "m",
+      arguments: { exercise_id: "one", answer: "3,8 cm" },
+    },
+    {
+      kind: "tool",
+      name: "propose_answer",
+      message_id: "m",
+      arguments: { exercise_id: "two", answer: "6,7 km" },
+    },
+    { kind: "submission", ...submission, exercise_id: "one", answer: "3,8 cm", message_id: "m" },
+  ]);
+  expect(learner(restored).proposals?.map((p) => [p.used, p.stored])).toEqual([
+    [true, true],
+    [false, true],
+  ]);
+  await withLocale("de", async () => {
+    const submit = vi.fn(async () => {});
+    const { rerender } = render(
+      <Entry
+        entry={learner(state)}
+        onShowBoard={() => {}}
+        proposalControls={{ boards: state.boards, busy: false, submit }}
+      />,
+    );
+    expect(screen.getByText("Geprüft")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Prüfen" }).hasAttribute("disabled")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Prüfen" }));
+    expect(submit).toHaveBeenCalledWith("two", "6,7 km", "chat", "m");
+    rerender(
+      <Entry
+        entry={learner(restored)}
+        onShowBoard={() => {}}
+        proposalControls={{ boards: restored.boards, busy: false, submit }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Prüfen" }).hasAttribute("disabled")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Prüfen" }));
+    expect(submit).toHaveBeenCalledTimes(2);
+  });
+});
+
+it("prefers a matching unconsumed proposal and otherwise uses the first unconsumed one", () => {
+  let state = appendLearner(EMPTY_SESSION, "a b");
+  state = reduce(state, event);
+  state = reduce(state, { ...event, exercise_id: "two", answer: "b" });
+  state = reduce(state, { event: "turn.stored", exercise_ids: [], message_id: "m" });
+  state = applySubmission(state, { ...submission, answer: "b", message_id: "m" });
+  expect(learner(state).proposals?.map((p) => p.used)).toEqual([false, true]);
+  state = applySubmission(state, {
+    ...submission,
+    exercise_id: "changed",
+    answer: "a",
+    message_id: "m",
+  });
+  expect(learner(state).proposals?.map((p) => p.used)).toEqual([true, true]);
+});
+
+it("does not change unknown card eligibility when replaying a proposal", async () => {
+  const unknown = { kind: "exercise" as const, title: "T", statement: "S", exercise_id: "one" };
+  const restored = sessionFromEntries([
+    { kind: "tool", name: "display_board", arguments: { card: unknown } },
+    { kind: "learner", id: "m", text: "374" },
+    {
+      kind: "tool",
+      name: "propose_answer",
+      message_id: "m",
+      arguments: { exercise_id: "one", answer: "374" },
+    },
+  ]);
+  expect(restored.boards[0]).toEqual(unknown);
+  expect(learner(restored).proposals?.[0]?.stored).toBe(true);
+  await withLocale("de", () => {
+    render(<CardView card={restored.boards[0]!} onSubmit={vi.fn()} />);
+    expect(screen.queryByText("Diese Aufgabe kann hier nicht mehr geprüft werden.")).toBeNull();
+  });
 });

@@ -152,15 +152,15 @@ export function TutorCaption({
           .map(
             (entry) =>
               entry.role === "learner" &&
-              entry.proposals
-                ?.filter((p) => !p.used)
-                .map((proposal, index) => (
+              entry.proposals?.map((proposal, index) =>
+                !proposal.used ? (
                   <AnswerProposal
                     key={`${proposal.messageId}-${index}`}
                     proposal={proposal}
                     controls={proposalControls}
                   />
-                )),
+                ) : null,
+              ),
           )}
       {status === "error" && !live && (
         <button

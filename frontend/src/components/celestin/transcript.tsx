@@ -63,6 +63,7 @@ export const Entry = memo(function Entry({
           className="ml-auto w-fit max-w-[85%] rounded-lg rounded-br-sm bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-primary-foreground"
         >
           {entry.spoken && <SpokenMark className="text-primary-foreground/80" />}
+          {/* Her own words, but an answer picked on the board carries $…$ (002 R8.3). */}
           <RichText text={entry.text} />
         </p>
         {proposalControls &&

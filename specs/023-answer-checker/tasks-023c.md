@@ -160,8 +160,9 @@ the card → tutor turn.
 - [ ] 5.1 `types.ts`: `AnswerProposedEvent`, entry fields. Reducer (`use-tutor-session.ts`):
   `answer.proposed` attaches a pending proposal to the turn's learner message; `turn.stored` with
   the matching `message_id` makes it confirmable; a failed store leaves it disabled;
-  `sessionFromEntries` replays proposals and marks those followed by a `chat` submission with the
-  same `message_id` as used. Reducer tests.
+  `sessionFromEntries` replays proposals; a `chat` submission marks the first unused proposal for
+  the same `message_id` and exercise as used, or the first unused proposal of that message when
+  no exercise matches. Reducer tests.
 - [ ] 5.2 `AnswerProposal` component under the learner message (parcours and révision): editable
   answer (prefilled, 1–200), exercise selector of the session's eligible bound cards (default: the
   proposed one, labelled by ref or variant statement), « Prüfen »; submit → `POST /api/answers`
@@ -174,9 +175,9 @@ the card → tutor turn.
   or voice.
 
   Implementation prepared for review: 91 targeted frontend tests and 209 targeted backend tests
-  passed; the four message catalogs have matching keys. The new Playwright stub scenario could
-  not start in the sandbox (socket creation denied). Full frontend and backend suites and the
-  browser scenario remain pending. No pins changed.
+  passed; the four message catalogs have matching keys. Claude ran the Playwright checker suite:
+  8 passed, including the chat scenario. Review fixes: 95 targeted frontend tests passed;
+  full suites on the review fixes remain pending. No pins changed.
 
 ## Phase 6 — Documentation, release checks, owner walkthrough
 
@@ -203,5 +204,4 @@ the card → tutor turn.
 
 - Phase 5 adds a server-owned `exercise_ref` to newly bound material cards and their read view,
   so the selector can label them by reference. Older cards fall back to their displayed statement;
-  the field is stripped from reported cards and model input. The Playwright check requires an
-  environment that permits local sockets.
+  the field is stripped from reported cards and model input.

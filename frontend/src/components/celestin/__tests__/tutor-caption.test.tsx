@@ -160,3 +160,58 @@ it("shows the chat confirmation on a phone and hides it during voice", () => {
   );
   expect(screen.queryByRole("form", { name: "Réponse du chat" })).toBeNull();
 });
+
+it("keeps the remaining proposal's edits when another is checked", () => {
+  const first = { exerciseId: "one", answer: "3,8 cm", messageId: "m", stored: true, used: false };
+  const second = { exerciseId: "two", answer: "6,7 km", messageId: "m", stored: true, used: false };
+  const entries: TranscriptEntry[] = [
+    {
+      id: "1",
+      role: "learner",
+      text: "a) 3,8 cm, b) 6,7 km",
+      messageId: "m",
+      proposals: [first, second],
+    },
+  ];
+  const controls = {
+    boards: [
+      { kind: "exercise" as const, title: "A", statement: "A", exercise_id: "one", eligible: true },
+      { kind: "exercise" as const, title: "B", statement: "B", exercise_id: "two", eligible: true },
+    ],
+    busy: false,
+    submit: vi.fn(async () => {}),
+  };
+  const { rerender } = render(
+    <TutorCaption
+      entries={entries}
+      status="idle"
+      voice={VOICE}
+      onRetry={vi.fn()}
+      onShowBoard={vi.fn()}
+      proposalControls={controls}
+    />,
+  );
+  const answers = screen.getAllByLabelText("Ta réponse");
+  fireEvent.change(answers[1]!, { target: { value: "6,8 km" } });
+  const updated: TranscriptEntry[] = [
+    {
+      id: "1",
+      role: "learner",
+      text: "a) 3,8 cm, b) 6,7 km",
+      messageId: "m",
+      proposals: [{ ...first, used: true }, second],
+    },
+  ];
+  rerender(
+    <TutorCaption
+      entries={updated}
+      status="idle"
+      voice={VOICE}
+      onRetry={vi.fn()}
+      onShowBoard={vi.fn()}
+      proposalControls={controls}
+    />,
+  );
+  expect((screen.getByLabelText("Ta réponse") as HTMLInputElement).value).toBe("6,8 km");
+  expect((screen.getByLabelText("Choisir un exercice") as HTMLSelectElement).value).toBe("two");
+});
