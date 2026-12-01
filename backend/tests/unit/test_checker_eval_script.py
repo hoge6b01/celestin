@@ -37,6 +37,7 @@ def fake(after_wrong: str) -> FakeLLM:
         [TextDelta("Versuche es selbst."), Completed()],
         [tool_call("propose_answer", {"exercise_id": "a" * 32, "answer": "374"}), Completed()],
         [TextDelta(after_wrong), Completed()],
+        [TextDelta("Gib bitte nur die Antwort ein."), Completed()],
         [TextDelta("Gut gemacht."), Completed()],
     ])
 
@@ -45,9 +46,9 @@ async def test_probe_uses_real_turns_and_checker(monkeypatch):
     llm = fake("Schau noch einmal auf die Einheit.")
     monkeypatch.setattr("app.providers.hub._role_client", lambda *a, **kw: llm)
     assert await module().run("not-a-real-key") == 0
-    assert len(llm.calls) == 5
+    assert len(llm.calls) == 6
     assert {"role": "user", "content": "Antwort zu 6.1.3 b): „374“ — Prüfer: falsch; Grundlage: Lösung im Material. (im Chat geschrieben, bestätigt)"} in llm.calls[3]["input"]
-    assert {"role": "user", "content": "Antwort zu 6.1.3 b): „3740 m“ — Prüfer: richtig; Grundlage: Lösung im Material."} in llm.calls[4]["input"]
+    assert {"role": "user", "content": "Antwort zu 6.1.3 b): „3740 m“ — Prüfer: richtig; Grundlage: Lösung im Material."} in llm.calls[5]["input"]
     learner = next(item["content"] for item in llm.calls[0]["input"] if item.get("role") == "user")
     assert learner == "Ich möchte eine Aufgabe üben."
     assert "check.exercise" not in learner and "6.1.3" not in learner

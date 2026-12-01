@@ -29,15 +29,15 @@ class _Words:
 
 
 _WORDS = by_language(
-    fr=_Words("Ce tour ne contient pas de message de l'élève.",
+    fr=_Words("Aucune proposition nécessaire : cette réponse a été remise sur la carte et déjà vérifiée. Énonce le verdict de la soumission.",
               "La réponse doit reprendre une partie du message de l'élève.",
               "Cet exercice ne peut pas être proposé ici.", "Proposition enregistrée pour confirmation."),
-    en=_Words("This turn has no learner message.", "The answer must be part of the learner's message.",
+    en=_Words("No proposal is needed: this answer was submitted on the card and already checked. State the verdict from the submission entry.", "The answer must be part of the learner's message.",
               "This exercise cannot be proposed here.", "Proposal recorded for confirmation."),
-    nl=_Words("Deze beurt bevat geen bericht van de leerling.",
+    nl=_Words("Geen voorstel nodig: dit antwoord is op de kaart ingediend en al gecontroleerd. Noem het oordeel uit de inzending.",
               "Het antwoord moet een deel van het bericht van de leerling zijn.",
               "Deze oefening kan hier niet worden voorgesteld.", "Voorstel opgeslagen ter bevestiging."),
-    de=_Words("Dieser Zug enthält keine Nachricht des Lernenden.", "Die Antwort muss ein Teil der Nachricht sein.",
+    de=_Words("Kein Vorschlag nötig: Diese Antwort wurde an der Karte abgegeben und ist bereits geprüft. Nenne das Urteil aus dem Abgabeeintrag.", "Die Antwort muss ein Teil der Nachricht sein.",
               "Diese Aufgabe kann hier nicht vorgeschlagen werden.", "Vorschlag zur Bestätigung gespeichert."),
 )
 MARKER = Marker("marker.answer_proposed")

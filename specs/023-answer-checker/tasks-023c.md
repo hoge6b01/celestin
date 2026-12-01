@@ -183,12 +183,18 @@ the card → tutor turn.
 - [x] 6.1 `documentation/answer-checker.md` (chat candidates, `source: "chat"`),
   `documentation/tutor-turn-pipeline.md` (`answer.proposed`, `turn.stored.message_id`),
   `documentation/revision.md` if needed; `specs/index.md`: 023c implemented.
-- [x] 6.2 Full suites, migration tests, Playwright, `docker build` + `docker/smoke.sh`.
-  Verification by Claude, 01.12.2026: backend 6558 passed, 15 skipped; frontend 1908 passed; Playwright 8 passed; docker build and smoke passed.
+- [ ] 6.2 Full suites, migration tests, Playwright, `docker build` + `docker/smoke.sh`.
+  Previous verification by Claude on `6fff44d`, 01.12.2026: backend 6558 passed, 15 skipped;
+  frontend 1908 passed; Playwright 8 passed; docker build and smoke passed. Re-run after the
+  post-submission correction.
 - [ ] 6.3 Owner walkthrough (real model, German course, image built by Claude): in a parcours
   and in a révision the student types an answer to a bound card in chat (once in a sentence,
   once with a wrong exercise chosen and corrected), confirms, sees the verdict on the card;
   `probe.py --checker` chat scenario in four languages. Record the outcome here.
+  01.12.2026: owner walkthrough did not pass: after a card submission, the model attempted a
+  chat proposal and claimed a transfer failure. Chat proposals themselves worked in parcours and
+  révision. The correction needs a new image and another owner walkthrough. Targeted prompt,
+  probe, tool and pin checks: 326 passed, 3 skipped; full suites were not rerun.
 
 ## Deviations
 

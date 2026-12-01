@@ -45,6 +45,7 @@ async def execute(kind, llm, monkeypatch, language="de"):
         if any(getattr(event, "name", None) == "display_board" and
                json.loads(event.arguments_json).get("card", {}).get("check") for event in events):
             llm._rounds.insert(index + 2, [tool_call("propose_answer", {"exercise_id": "a" * 32, "answer": "374"}), Completed()])
+            llm._rounds.insert(index + 4, response("Bitte gib nur die Antwort ein."))
             break
     if kind == "eval":
         path = Path(__file__).resolve().parents[3] / "evals/check_exercise.py"
@@ -69,7 +70,7 @@ async def test_title_then_confirmation_then_bound_card(kind, language, confirmat
                    response("Try again."), response("Well done.")])
     await execute(kind, llm, monkeypatch, language)
     assert {"role": "user", "content": confirmation} in llm.calls[2]["input"]
-    assert len(llm.calls) == 7
+    assert len(llm.calls) == 8
 
 
 @pytest.mark.parametrize("kind", ["checker", "eval"])
@@ -143,4 +144,4 @@ async def test_later_unbound_card_does_not_replace_last_bound_id(kind, monkeypat
     llm = FakeLLM([tools_round(CARD, start=True), response("Los."), tools_round(UNBOUND), response("Weiter."),
                    response("Gut.")])
     await execute(kind, llm, monkeypatch)
-    assert len(seen) == 2 and seen[0] == seen[1]
+    assert len(seen) == 3 and seen[0] == seen[1] == seen[2]

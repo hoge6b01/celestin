@@ -37,10 +37,10 @@ def test_proposal_roundtrip_and_model_replay():
 
 
 @pytest.mark.parametrize(("language", "expected"), [
-    ("fr", ("Ce tour ne contient pas de message de l'élève.", "La réponse doit reprendre une partie du message de l'élève.", "Cet exercice ne peut pas être proposé ici.")),
-    ("en", ("This turn has no learner message.", "The answer must be part of the learner's message.", "This exercise cannot be proposed here.")),
-    ("nl", ("Deze beurt bevat geen bericht van de leerling.", "Het antwoord moet een deel van het bericht van de leerling zijn.", "Deze oefening kan hier niet worden voorgesteld.")),
-    ("de", ("Dieser Zug enthält keine Nachricht des Lernenden.", "Die Antwort muss ein Teil der Nachricht sein.", "Diese Aufgabe kann hier nicht vorgeschlagen werden.")),
+    ("fr", ("Aucune proposition nécessaire : cette réponse a été remise sur la carte et déjà vérifiée. Énonce le verdict de la soumission.", "La réponse doit reprendre une partie du message de l'élève.", "Cet exercice ne peut pas être proposé ici.")),
+    ("en", ("No proposal is needed: this answer was submitted on the card and already checked. State the verdict from the submission entry.", "The answer must be part of the learner's message.", "This exercise cannot be proposed here.")),
+    ("nl", ("Geen voorstel nodig: dit antwoord is op de kaart ingediend en al gecontroleerd. Noem het oordeel uit de inzending.", "Het antwoord moet een deel van het bericht van de leerling zijn.", "Deze oefening kan hier niet worden voorgesteld.")),
+    ("de", ("Kein Vorschlag nötig: Diese Antwort wurde an der Karte abgegeben und ist bereits geprüft. Nenne das Urteil aus dem Abgabeeintrag.", "Die Antwort muss ein Teil der Nachricht sein.", "Diese Aufgabe kann hier nicht vorgeschlagen werden.")),
 ])
 def test_refusals_in_course_language(language, expected):
     ctx = context()
@@ -161,3 +161,29 @@ async def test_two_proposals_in_one_model_round_are_both_emitted(monkeypatch):
     assert [event.event for event in events] == ["turn.start", "answer.proposed", "answer.proposed", "turn.end"]
     assert [(event.exercise_id, event.answer) for event in events[1:3]] == [("a", "3,8 cm"), ("b", "6,7 km")]
     assert llm.rounds_used == 1
+
+
+async def test_submission_turn_refuses_proposal_then_ends_normally(monkeypatch):
+    from app.config import get_settings
+    from app.providers.base import Completed, TextDelta
+    from app.services import tutor_service
+    from app.services.prompts import PromptLibrary
+    from tests.conftest import tool_call
+    from tests.fixtures.fake_llm import FakeLLM
+
+    async def inline(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(tutor_service.asyncio, "to_thread", inline)
+    ctx = context()
+    ctx.language = "de"
+    ctx.learner_message = None
+    llm = FakeLLM([[tool_call("propose_answer", {"exercise_id": "id", "answer": "3740 m"}), Completed()],
+                   [TextDelta("Die Antwort ist nicht lesbar."), Completed()]])
+    settings = get_settings()
+    tutor = tutor_service.TutorService(llm, PromptLibrary(settings.prompts_dir), settings)
+    events = [event async for event in tutor.run_turn([], ctx)]
+    assert [event.event for event in events] == ["turn.start", "text.delta", "turn.end"]
+    assert events[-1].reason == "end"
+    outputs = [json.loads(item["output"]) for item in llm.calls[1]["input"] if item.get("type") == "function_call_output"]
+    assert outputs == [{"ok": False, "error": "Kein Vorschlag nötig: Diese Antwort wurde an der Karte abgegeben und ist bereits geprüft. Nenne das Urteil aus dem Abgabeeintrag."}]

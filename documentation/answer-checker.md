@@ -140,8 +140,10 @@ Backend case tables and tests cover parsers, keys, bindings, submissions, persis
 `backend/.venv/bin/python evals/check_exercise.py --run` is an opt-in paid model probe; without the
 flag or `OPENAI_API_KEY` it skips. The command `cd backend && .venv/bin/python -m scripts.probe --checker --language fr` runs the
 synthetic checker probe for a chosen course language; `--dry-run` makes no
-model call. It also exercises a chat candidate; the owner checks that the proposal gives no verdict.
-The owner manually evaluates every post-submission response for correct verdict direction,
+model call. It also exercises a chat candidate and a sentence submitted through the card, followed
+by a correct card answer. Any `propose_answer` call after a submission fails the probe even if the
+call was refused; the probe also detects common transfer-failure claims. The owner checks that the
+proposal gives no verdict and reviews the follow-up wording. The owner manually evaluates every post-submission response for correct verdict direction,
 source, no independent judgment and no repeated card; all four languages must pass (decisions §14.3).
 On 27 November 2026 the owner reported passing gpt-6.1-sol runs in all four languages and the German
 acceptance eval. Real-model behavior is measured, not a guarantee for another model.

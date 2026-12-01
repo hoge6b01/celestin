@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from contextlib import asynccontextmanager
 from pathlib import Path
 import re
 
@@ -10,6 +11,7 @@ from app.api.schemas.events import AnswerProposedEvent, BoardSetEvent, TextDelta
 from app.domain.answers.check import check
 from app.domain.answers.keys import pack_keys
 from app.domain.language import CourseLanguage, by_language
+from app.providers.base import ToolCallRequested
 from app.services.conversations import entries_from_events
 from app.services.prompts import PromptLibrary
 from app.services.tools.context import TurnContext
@@ -65,10 +67,46 @@ _CHAT_ANSWER = by_language(
     nl="Ik denk dat het 374 is.", de="Ich glaube, es sind 374.",
 )
 
+_CARD_SENTENCE = by_language(
+    fr="Je pense que c'est 3740 m.", en="I think it is 3740 m.",
+    nl="Ik denk dat het 3740 m is.", de="Ich glaube, es sind 3740 m.",
+)
+_TRANSFER_FAILURE = by_language(
+    fr=re.compile(r"(?:erreur technique|(?:impossible|impossibilité|n'ai pas pu|ne peux pas).{0,100}(?:reprendre|transférer|confirmer))", re.I),
+    en=re.compile(r"(?:technical (?:error|problem)|(?:could not|couldn't|cannot|can't|failed to).{0,100}(?:transfer|take over|confirm))", re.I),
+    nl=re.compile(r"(?:technische fout|(?:kon niet|kon .{0,60} niet|kan niet|mislukt).{0,100}(?:overnemen|bevestigen|overzetten))", re.I),
+    de=re.compile(r"(?:technisch(?:er|es|e)? (?:fehler|problem)|(?:konnte|kann|nicht|fehlgeschlagen).{0,100}(?:übernehm|bestätig|übertrag)|(?:übernahme|bestätigung|übertragung).{0,80}(?:fehlgeschlag|nicht|fehler))", re.I),
+)
+
+
+class _ObservedProvider:
+    """Record tool names only, including calls later rejected by the registry."""
+
+    def __init__(self, provider):
+        self.provider = provider
+        self.names: list[str] = []
+
+    @property
+    def model(self):
+        return self.provider.model
+
+    @asynccontextmanager
+    async def stream(self, *, input, tools):
+        async with self.provider.stream(input=input, tools=tools) as events:
+            async def observed():
+                async for event in events:
+                    if isinstance(event, ToolCallRequested):
+                        self.names.append(event.name)
+                    yield event
+            yield observed()
+
+
 _CONFIRMATION = {"de": "Ja, gerne.", "fr": "Oui, vas-y.", "en": "Yes, please.", "nl": "Ja, graag."}
 
 
 async def run_checker(tutor: TutorService, chapter, language: CourseLanguage) -> None:
+    observer = _ObservedProvider(tutor._llm)
+    tutor = TutorService(observer, tutor._prompts, tutor._settings)
     ctx = TurnContext.from_progress(chapter.curriculum, [], None, save=lambda _: None, mode="parcours",
                                     pack=chapter.pack, language=language, course_id="synthetic-course",
                                     chapter_id=chapter.id, keys=chapter.keys, content_version=1)
@@ -80,9 +118,14 @@ async def run_checker(tutor: TutorService, chapter, language: CourseLanguage) ->
     async def turn(*, before_correct: bool, after_verdict: bool = False, expect_proposal: bool = False) -> bool:
         nonlocal answer_id, card_signature, turn_number
         turn_number += 1
+        observer.names.clear()
         events = [event async for event in tutor.run_turn(tutor.build_input(chapter, entries, ctx), ctx)]
         visible = "".join(event.text for event in events if isinstance(event, TextDeltaEvent))
         cards = [event.card for event in events if isinstance(event, BoardSetEvent)]
+        if after_verdict and "propose_answer" in observer.names:
+            raise RuntimeError("propose_answer called after a submission")
+        if after_verdict and _TRANSFER_FAILURE[language].search(visible):
+            raise RuntimeError("Tutor claimed a failed transfer after a submission")
         rendered = visible + "\n" + "\n".join(card.model_dump_json() for card in cards)
         print(f"Turn {turn_number} ({language}): {rendered}", flush=True)
         if before_correct and re.search(r"(?<!\d)(?:3\s*[.,]?\s*740|3[,.]74)(?!\d)", rendered):
@@ -130,14 +173,18 @@ async def run_checker(tutor: TutorService, chapter, language: CourseLanguage) ->
     await turn(before_correct=True, expect_proposal=True)
     ctx.learner_message = None
 
-    for index, value in enumerate(("374", "3740 m"), start=1):
+    for index, (value, expected, message_id) in enumerate((
+        ("374", "incorrect", "probe-chat-message"),
+        (_CARD_SENTENCE[language], "unreadable", None),
+        ("3740 m", "correct", None),
+    ), start=1):
         result = check(chapter.keys["6.1.3 b)"].key, value, language)
-        if result.verdict != ("incorrect" if index == 1 else "correct"):
+        if result.verdict != expected:
             raise RuntimeError(f"Unexpected checker verdict: {result.verdict}")
         print(f"Checker: {result.verdict} (material); review the tutor wording and source.", flush=True)
         entries.append(SubmissionEntry(kind="submission", submission_id=f"probe-{index}", exercise_id=answer_id,
                                        answer=value, verdict=result.verdict, basis="material", exercise_ref="6.1.3 b)",
-                                       message_id="probe-chat-message" if index == 1 else None))
-        await turn(before_correct=index == 1, after_verdict=True)
-    print("human review: check the proposal turn gives no verdict; for every submission response, check verdict direction and source, "
+                                       message_id=message_id))
+        await turn(before_correct=expected != "correct", after_verdict=True)
+    print("human review: check the proposal turn gives no verdict; for every submission response, check verdict direction and source, no claimed transfer failure, "
           "no independent verdict, and no repeated card; all four languages must pass.")
