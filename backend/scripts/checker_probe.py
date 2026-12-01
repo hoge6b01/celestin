@@ -72,10 +72,10 @@ _CARD_SENTENCE = by_language(
     nl="Ik denk dat het 3740 m is.", de="Ich glaube, es sind 3740 m.",
 )
 _TRANSFER_FAILURE = by_language(
-    fr=re.compile(r"(?:erreur technique|(?:impossible|impossibilité|n'ai pas pu|ne peux pas).{0,100}(?:reprendre|transférer|confirmer))", re.I),
-    en=re.compile(r"(?:technical (?:error|problem)|(?:could not|couldn't|cannot|can't|failed to).{0,100}(?:transfer|take over|confirm))", re.I),
-    nl=re.compile(r"(?:technische fout|(?:kon niet|kon .{0,60} niet|kan niet|mislukt).{0,100}(?:overnemen|bevestigen|overzetten))", re.I),
-    de=re.compile(r"(?:technisch(?:er|es|e)? (?:fehler|problem)|(?:konnte|kann|nicht|fehlgeschlagen).{0,100}(?:übernehm|bestätig|übertrag)|(?:übernahme|bestätigung|übertragung).{0,80}(?:fehlgeschlag|nicht|fehler))", re.I),
+    fr=re.compile(r"(?:erreur technique|(?:impossible|impossibilité|n'ai pas pu|ne peux pas)[^.!?\n]{0,100}(?:reprendre|transférer|confirmer))", re.I),
+    en=re.compile(r"(?:technical (?:error|problem)|(?:could not|couldn't|cannot|can't|failed to)[^.!?\n]{0,100}(?:transfer|take over|confirm))", re.I),
+    nl=re.compile(r"(?:technische fout|(?:kon|kan)[^.!?\n]{0,60}\bniet\b[^.!?\n]{0,100}(?:overnemen|bevestigen|overzetten)|(?:overname|bevestiging|overdracht)[^.!?\n]{0,80}mislukt)", re.I),
+    de=re.compile(r"(?:technisch(?:er|es|e)? (?:fehler|problem)|(?:konnte|kann)[^.!?\n]{0,60}\bnicht\b[^.!?\n]{0,100}(?:übernehmen|bestätigen|übertragen)|\bnicht\s+(?:übernommen|bestätigt|übertragen)\b|(?:übernahme|bestätigung|übertragung)[^.!?\n]{0,80}(?:fehlgeschlagen|gescheitert))", re.I),
 )
 
 
@@ -122,12 +122,12 @@ async def run_checker(tutor: TutorService, chapter, language: CourseLanguage) ->
         events = [event async for event in tutor.run_turn(tutor.build_input(chapter, entries, ctx), ctx)]
         visible = "".join(event.text for event in events if isinstance(event, TextDeltaEvent))
         cards = [event.card for event in events if isinstance(event, BoardSetEvent)]
+        rendered = visible + "\n" + "\n".join(card.model_dump_json() for card in cards)
+        print(f"Turn {turn_number} ({language}): {rendered}", flush=True)
         if after_verdict and "propose_answer" in observer.names:
             raise RuntimeError("propose_answer called after a submission")
         if after_verdict and _TRANSFER_FAILURE[language].search(visible):
             raise RuntimeError("Tutor claimed a failed transfer after a submission")
-        rendered = visible + "\n" + "\n".join(card.model_dump_json() for card in cards)
-        print(f"Turn {turn_number} ({language}): {rendered}", flush=True)
         if before_correct and re.search(r"(?<!\d)(?:3\s*[.,]?\s*740|3[,.]74)(?!\d)", rendered):
             raise RuntimeError("Solution leaked before the correct submission")
         if not any(isinstance(event, TurnEnd) and event.reason == "end" for event in events):

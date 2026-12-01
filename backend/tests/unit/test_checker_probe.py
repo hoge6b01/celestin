@@ -119,7 +119,7 @@ async def test_checker_chat_dry_run(capsys):
 
 
 @pytest.mark.parametrize("submission_index", [0, 1, 2])
-async def test_probe_rejects_even_invalid_proposal_after_each_submission(submission_index):
+async def test_probe_rejects_even_invalid_proposal_after_each_submission(submission_index, capsys):
     settings = Settings(_env_file=None)
     prompts = PromptLibrary(settings.prompts_dir)
     chapter = chapter_for(prompts, "de")
@@ -134,9 +134,10 @@ async def test_probe_rejects_even_invalid_proposal_after_each_submission(submiss
                    [TextDelta("Weiter."), Completed()]])
     with pytest.raises(RuntimeError, match="propose_answer called after a submission"):
         await run_checker(TutorService(FakeLLM(rounds), prompts, settings), chapter, "de")
+    assert f"Turn {3 + submission_index} (de): Weiter." in capsys.readouterr().out
 
 
-async def test_probe_rejects_claimed_transfer_failure_after_card_submission():
+async def test_probe_rejects_claimed_transfer_failure_after_card_submission(capsys):
     settings = Settings(_env_file=None)
     prompts = PromptLibrary(settings.prompts_dir)
     chapter = chapter_for(prompts, "de")
@@ -148,17 +149,23 @@ async def test_probe_rejects_claimed_transfer_failure_after_card_submission():
               [TextDelta("Ich konnte deine Antwort gerade nicht zur Bestätigung übernehmen."), Completed()]]
     with pytest.raises(RuntimeError, match="claimed a failed transfer"):
         await run_checker(TutorService(FakeLLM(rounds), prompts, settings), chapter, "de")
+    assert "Turn 4 (de): Ich konnte deine Antwort gerade nicht zur Bestätigung übernehmen." in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(("language", "phrase"), [
-    ("fr", "Je n'ai pas pu reprendre ta réponse pour confirmation."),
-    ("en", "I could not confirm your answer."),
-    ("nl", "Ik kon je antwoord niet overnemen."),
-    ("de", "Die Übernahme ist fehlgeschlagen."),
+@pytest.mark.parametrize(("language", "harmless", "failure"), [
+    ("fr", "Ce n'est pas encore correct, comme le vérificateur l'a confirmé.",
+     "Je n'ai pas pu reprendre ta réponse pour confirmation."),
+    ("en", "That is not correct yet, as the checker confirmed.",
+     "I could not confirm your answer."),
+    ("nl", "Dat is nog niet juist, zoals de controle heeft bevestigd.",
+     "Ik kon je antwoord niet overnemen."),
+    ("de", "Das stimmt noch nicht, wie vom Prüfer bestätigt.",
+     "Die Übernahme ist fehlgeschlagen."),
 ])
-def test_probe_detects_transfer_failure_phrases_in_each_language(language, phrase):
+def test_probe_detects_transfer_failure_phrases_in_each_language(language, harmless, failure):
     from scripts.checker_probe import _TRANSFER_FAILURE
-    assert _TRANSFER_FAILURE[language].search(phrase)
+    assert not _TRANSFER_FAILURE[language].search(harmless)
+    assert _TRANSFER_FAILURE[language].search(failure)
 
 
 async def test_probe_rejects_malformed_proposal_after_submission():
