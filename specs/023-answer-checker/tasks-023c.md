@@ -183,9 +183,8 @@ the card → tutor turn.
 - [x] 6.1 `documentation/answer-checker.md` (chat candidates, `source: "chat"`),
   `documentation/tutor-turn-pipeline.md` (`answer.proposed`, `turn.stored.message_id`),
   `documentation/revision.md` if needed; `specs/index.md`: 023c implemented.
-  Input-wall checks: 4 passed in the sandbox with thread calls run inline; the normal sandbox run
-  timed out. The fixture setup was verified for all four tests.
-- [ ] 6.2 Full suites, migration tests, Playwright, `docker build` + `docker/smoke.sh`.
+- [x] 6.2 Full suites, migration tests, Playwright, `docker build` + `docker/smoke.sh`.
+  Verification by Claude, 01.12.2026: backend 6558 passed, 15 skipped; frontend 1908 passed; Playwright 8 passed; docker build and smoke passed.
 - [ ] 6.3 Owner walkthrough (real model, German course, image built by Claude): in a parcours
   and in a révision the student types an answer to a bound card in chat (once in a sentence,
   once with a wrong exercise chosen and corrected), confirms, sees the verdict on the card;

@@ -62,10 +62,14 @@ Assembled by `app/services/prompt_service.py`, in this order, every round:
    overview per chapter (`prompt_service.revision_system_text`, `curriculum_render.revision_packs`
    and `revision_overview`): one cached prefix per selection, pinned per language by
    `system_text_sha*_revision.txt`.
-2. Tool declarations for the mode, in a fixed order. The board pair is pinned by
+2. Tool declarations for the mode, in a fixed order: the board pair, then the parcours section
+   tools and `propose_next_step`. `skip_section` follows those tools so their declaration bytes
+   stay unchanged. A discussion receives only the board pair, keeping its shared declarations
+   byte-identical to the parcours. In a révision, `record_result` follows all the earlier tools.
+   `propose_answer` is appended last in text parcours and révision; Realtime declarations exclude
+   it, and `/api/voice/tool` refuses it. The board pair is pinned by
    `tests/fixtures/board_declarations.json`; the parcours declarations after it are pinned by
-   `path_declarations.json`. `propose_answer` is appended last in text parcours and révision.
-   Realtime declarations exclude it, and `/api/voice/tool` refuses it.
+   `path_declarations.json`.
 
    | Mode | Tools |
    |---|---|
@@ -112,7 +116,8 @@ calls. If no tool was called, the turn ends. Otherwise every call is validated a
 `TurnContext` (the curriculum and the request's progress), its result appended, and another round
 begins. If a round successfully calls `propose_answer`, all calls in that round run, then the turn
 ends without another model round; multiple proposals from the same message are preserved. A
-successful section tool commits its transition through the context (`ctx.commit`: persist, then adopt) before the next call, so « complete 5, then start 6 » inside one turn sees the new state; a
+successful section tool commits its transition through the context (`ctx.commit`: persist, then
+adopt) before the next call, so « complete 5, then start 6 » inside one turn sees the new state; a
 failed write is a tool error and no event. `MAX_TOOL_ROUNDS` bounds it; hitting the bound ends the
 turn cleanly with `reason: max_rounds` rather than hanging.
 
@@ -191,8 +196,9 @@ The split is whether the first byte has gone out.
 - **After**: the status line is already 200, so everything becomes an `error` event followed by
   `turn.end`. The learner's message stays in the transcript and retry works without retyping.
 
-Client-visible errors are localized and generic. Logs contain metadata and sanitized stack frames,
-never learner messages, candidates, answers, prompts, keys or material text.
+Client-visible errors are localized and generic. The checker paths do not log answers, keys or
+material. Unexpected errors can log full tracebacks; database errors may include parameters such
+as user and chapter IDs.
 
 ## Board content is typed, not Markdown
 
