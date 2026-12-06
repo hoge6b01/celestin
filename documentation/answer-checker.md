@@ -20,6 +20,14 @@ its repair budget and removes unresolved invalid keys, recording a point to chec
 rejects invalid keys. Keys are parsed into the curriculum cache by chapter and content version.
 The content view reports key status for its badges; the key is not sent as a card field.
 
+When reading a `word` key, the parser also accepts single-word forms appearing in that exercise's
+cut statement if they differ from a single-word key alternative only by a course-language plural
+ending, in either direction. It compares with the word checker's case and accent rules. The endings
+are `e`, `n`, `en`, `s` for German; `s`, `es` for English; `s`, `x` for French; and `s`, `en`,
+`'s` for Dutch. It does not infer other forms or extend multiword alternatives; for example, Dutch
+consonant doubling is not recognized. This also applies when existing packs are read again, and the
+verdict basis remains material.
+
 A refused unknown exercise reference returns only the available usable references to the tutor;
 the rejected reference is logged without a key value. The binder tolerates a leading `§` and
 missing or extra spacing before a subquestion, while preserving the canonical key reference.

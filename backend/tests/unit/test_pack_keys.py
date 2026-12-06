@@ -304,6 +304,77 @@ def test_labelled_choice_and_word_variants_are_valid(language, label):
     assert check(keys["6.1.1 b)"].key, "northern", language).verdict == "correct"
 
 
+@pytest.mark.parametrize("language,label,question,key,accepted,rejected", [
+    ("de", "Schlüssel", "Zeitpunkt oder Zeitspanne?", "Zeitpunkte", ("Zeitpunkt", "Zeitpunkte"), ("Zeitspanne",)),
+    ("de", "Schlüssel", "Wie viele Ecken?", "Ecke", ("Ecke", "Ecken"), ("Eckes",)),
+    ("de", "Schlüssel", "Was ist ein Teil?", "Teiler", ("Teiler",), ("Teil",)),
+    ("de", "Schlüssel", "Wie heißt das Objekt?", "Ecke", ("Ecke",), ("Ecken",)),
+    ("en", "Key", "Is it a box?", "boxes", ("box", "boxes"), ("boxs",)),
+    ("fr", "Clé", "Est-ce un bijou?", "bijoux", ("bijou", "bijoux"), ("bijous",)),
+    ("nl", "Sleutel", "Is het een auto?", "auto's", ("auto", "auto's"), ("autos",)),
+])
+def test_word_key_adds_only_stated_plural_forms(language, label, question, key, accepted, rejected):
+    from app.domain.answers.check import check
+
+    pack = f"## 6. Exercises\n#### 6.1.1\n{question}\n**{label}:** word {key}\n"
+    keys, issues = pack_keys(pack, language, 6)
+    assert not issues and keys["6.1.1"].status == "material"
+    for answer in accepted:
+        verdict = check(keys["6.1.1"].key, answer, language)
+        assert verdict.verdict == "correct" and verdict.basis == "material"
+    for answer in rejected:
+        assert check(keys["6.1.1"].key, answer, language).verdict == "incorrect"
+
+
+def test_word_form_does_not_infer_dutch_consonant_doubling():
+    from app.domain.answers.check import check
+
+    # Known limit: a suffix alone cannot relate tijdstip to tijdstippen.
+    pack = "## 6. Oefeningen\n#### 6.1.1\nIs het een tijdstip?\n**Sleutel:** word tijdstippen\n"
+    keys, issues = pack_keys(pack, "nl", 6)
+    assert not issues and check(keys["6.1.1"].key, "tijdstip", "nl").verdict == "incorrect"
+
+
+@pytest.mark.parametrize("accents,expected", [("", "correct"), (" accents", "incorrect")])
+def test_word_form_uses_key_accent_rule(accents, expected):
+    from app.domain.answers.check import check
+
+    pack = f"## 6. Exercices\n#### 6.1.1\nQuel est le cafe?\n**Clé:** word cafés{accents}\n"
+    keys, issues = pack_keys(pack, "fr", 6)
+    assert not issues and check(keys["6.1.1"].key, "cafe", "fr").verdict == expected
+
+
+def test_word_form_does_not_extend_phrases_or_read_sibling_parts():
+    from app.domain.answers.check import check
+
+    pack = ("## 6. Aufgaben\n#### 6.1.1\nGemeinsame Frage.\na) Hier steht Ecke.\n"
+            "b) Hier steht Ecken und roter Stern.\n**Schlüssel a):** word Ecken / roter Sterne\n")
+    keys, issues = pack_keys(pack, "de", 6)
+    assert not issues
+    key = keys["6.1.1 a)"].key
+    assert check(key, "Ecke", "de").verdict == "correct"
+    assert check(key, "roter Stern", "de").verdict == "incorrect"
+
+
+def test_word_form_ignores_sibling_part_and_stays_out_of_tool_output():
+    import json
+    from app.domain.answers.check import check
+    from app.domain.progress import Progress
+    from app.services.tools import registry
+    from tests.fixtures.curricula import ctx_for
+
+    pack = ("## 6. Aufgaben\n#### 6.1.1\nWas siehst du?\na) Beschreibe das Bild.\n"
+            "b) Hier stehen Sterne.\n**Schlüssel a):** word Stern\n")
+    keys, issues = pack_keys(pack, "de", 6)
+    assert not issues and check(keys["6.1.1 a)"].key, "Sterne", "de").verdict == "incorrect"
+    ctx = ctx_for()
+    ctx.language, ctx.mode, ctx.chapter_id, ctx.course_id = "de", "parcours", "a" * 32, "b" * 32
+    ctx.progress, ctx.presentation_section, ctx.pack, ctx.keys = Progress(active="exos"), "exos", pack, keys
+    result = registry.execute("display_board", json.dumps({"card": {"kind": "exercise", "title": "T",
+                              "statement": "x", "check": {"exercise": "6.1.1 a)"}}}), ctx)
+    assert result.card.exercise_id and registry.output_of(result) == {"exercise_id": result.card.exercise_id}
+
+
 def test_non_choice_subquestions_still_block_a_whole_statement():
     pack = "## 6. Tasks\n### 6.1\n#### 6.1.1\nCalculate.\nA) 3\nB) 4\n**Key:** number 3\n"
     assert exercise_statement(pack, "6.1.1", "en") is None

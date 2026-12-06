@@ -13,7 +13,7 @@ from app.domain.answers.algebra import NotAlgebraic, parse_rational
 from app.domain.answers.budget import BudgetExceeded, check_budget, deadline
 from app.domain.answers.check import _collections, _equal, _normal_intervals
 from app.domain.answers.kinds import ChoiceKey, ExpressionKey, IntervalKey, MappingKey, NumberKey, PointKey, Rule, SetKey, WordKey
-from app.domain.answers.readers import read_choice, read_intervals, read_mapping, read_number, read_point, read_set
+from app.domain.answers.readers import read_choice, read_intervals, read_mapping, read_number, read_point, read_set, read_word
 from app.domain.answers.variants import Evaluate, NotCheckable, Solve, task_key
 from app.domain.language import CourseLanguage, by_language
 
@@ -28,6 +28,8 @@ MEASURE_WORDS = by_language(fr=r"\b(?:mesure[rz]?|mesurer)\b", en=r"\b(?:measure
 _PROCEDURE = by_language(fr=("Méthode", "Procédure"), en=("Method", "Procedure"),
                          nl=("Methode", "Werkwijze"), de=("Verfahren", "Methode"))
 _DECIMAL_SEPARATOR = by_language(fr=",", en=".", nl=",", de=",")
+_PLURAL_ENDINGS = by_language(fr=("s", "x"), en=("s", "es"), nl=("s", "en", "'s"), de=("e", "n", "en", "s"))
+_SINGLE_WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*", re.UNICODE)
 _BOLD_HEADING = re.compile(r"^\s*\*\*\s*([^*:\n]+?)\s*(?::\s*\*\*|\*\*\s*:)")
 _HEADING = re.compile(r"^####\s+(\d+\.\d+\.\d+)\b")
 _H2 = re.compile(r"^##\s+(\d+)\.\s")
@@ -337,6 +339,23 @@ def _key_in_statement(statement: str, key: object, source: str, language: Course
     return False
 
 
+def _word_forms_from_statement(key: WordKey, statement: str, language: CourseLanguage) -> WordKey:
+    originals = [read_word(word, key.accents, language) for word in key.words
+                 if _SINGLE_WORD.fullmatch(unicodedata.normalize("NFKC", word))]
+    known = {read_word(word, key.accents, language) for word in key.words}
+    additions: list[str] = []
+    for match in _SINGLE_WORD.finditer(unicodedata.normalize("NFKC", statement)):
+        candidate = match.group()
+        normalized = read_word(candidate, key.accents, language)
+        if normalized in known:
+            continue
+        if any(normalized == original + ending or original == normalized + ending
+               for original in originals for ending in _PLURAL_ENDINGS[language]):
+            additions.append(candidate)
+            known.add(normalized)
+    return WordKey(key.words + tuple(additions), key.accents)
+
+
 def _solution_heading_indexes(markdown: str, language: CourseLanguage) -> set[int]:
     """Find bold blocks containing a key answer without interpreting their headings."""
     lines = markdown.splitlines()
@@ -539,6 +558,8 @@ def parse_pack(markdown: str, language: CourseLanguage, exercises_section: int |
                 raise ValueError("pack.key_statement")
             if _key_in_statement(statement, key, source, language):
                 raise ValueError("pack.key_in_statement")
+            if isinstance(key, WordKey):
+                key = _word_forms_from_statement(key, statement, language)
             status = _agreement(key, task, kind, rule, language) if task else "material"
             keys[ref] = PackKey(key, task, status)
         except (ValueError, BudgetExceeded, NotAlgebraic) as error:

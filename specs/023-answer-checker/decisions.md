@@ -277,3 +277,13 @@ appear once per exercise within a section, even when several parts have results.
   turns only; exclude it from discussion and realtime declarations, refuse it at `/api/voice/tool`
   and in reported turns. The tutor gives no verdict on a proposal and ends the turn after it.
   Checking comes only from the student's submission; voice checking remains a later spec.
+
+## 19. Word forms present in the exercise (owner, 6 December 2026)
+
+When parsing a material `word` key, extend its single-word alternatives with single words in the
+cut exercise or part statement that differ only by a plural ending, in either direction. Compare
+using the word checker's case and key-specific accent normalization. Endings: de `e`, `n`, `en`,
+`s`; en `s`, `es`; fr `s`, `x`; nl `s`, `en`, `'s`. German `er` is intentionally excluded.
+Only forms actually present in the statement are added; phrases and transformations such as Dutch
+consonant doubling are not inferred. This applies to existing packs when read; the verdict basis
+remains material and the key is not exposed to the tutor.
