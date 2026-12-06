@@ -135,7 +135,7 @@ async def test_german_pack_key_save_and_refusal(make_client) -> None:
     url = f"/api/courses/{client.course_id}/chapters/{client.chapter_id}"
     async with client:
         content = (await client.get(f"{url}/content")).json()
-        pack = content["pack"].replace("#### 6.1.1\n", "#### 6.1.1\n**Wiederholung:** Kannst du das noch?\n**Schlüssel:** number 374\n", 1)
+        pack = content["pack"].replace("#### 6.1.1\n", "#### 6.1.1\n**Wiederholung:** Kannst du das noch?\nBerechne 370+4.\n**Schlüssel:** number 374\n", 1)
         saved = await client.put(f"{url}/pack", json={"version": content["version"], "pack": pack})
         assert saved.status_code == 200
         assert saved.json()["keys"] == [{"ref": "6.1.1", "status": "material"}]

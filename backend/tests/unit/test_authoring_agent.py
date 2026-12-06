@@ -114,7 +114,7 @@ async def test_unrepairable_key_is_removed_without_logging_its_content(caplog):
 
 
 async def test_repaired_key_and_disagreement_are_counted_without_content(caplog):
-    valid = PACK.replace("#### 6.1.1\n", "#### 6.1.1\n**Clé:** number 3 | solve x=2\n", 1)
+    valid = PACK.replace("#### 6.1.1\n", "#### 6.1.1\nRésous x=2.\n**Clé:** number 3 | solve x=2\n", 1)
     broken = valid.replace("number 3", "number trois")
     a, _ = agent([text(broken), text(valid), data(CURRICULUM)], authoring_max_repairs=1)
     with caplog.at_level("INFO"):
@@ -127,7 +127,7 @@ async def test_repaired_key_and_disagreement_are_counted_without_content(caplog)
 
 
 async def test_good_key_is_accepted_and_logged_as_counts_only(caplog):
-    valid = PACK.replace("#### 6.1.1\n", "#### 6.1.1\n**Clé:** number 2 | solve x=2\n", 1)
+    valid = PACK.replace("#### 6.1.1\n", "#### 6.1.1\nRésous x+1=3.\n**Clé:** number 2 | solve x=2\n", 1)
     a, fake = agent([text(valid), data(CURRICULUM)])
     with caplog.at_level("INFO"):
         out = await run(a, "unique_material_for_logging_check")

@@ -52,19 +52,20 @@ def test_cache_is_bounded():
 
 
 def test_keys_are_cached_by_content_version():
-    pack = "## 6. Exercices\n### 6.1\n#### 6.1.1\n**Clé:** number 4\n"
+    pack = "## 6. Exercices\n### 6.1\n#### 6.1.1\nCalcule 6-2.\n**Clé:** number 4\n"
     cache = CurriculumCache()
     first = to_lesson_chapter(owned(version=1, pack=pack), cache)
     assert first.keys["6.1.1"].key.quantity.value == 4
-    assert to_lesson_chapter(owned(version=1, pack=pack.replace("number 4", "number 5")), cache).keys == first.keys
-    assert to_lesson_chapter(owned(version=2, pack=pack.replace("number 4", "number 5")), cache).keys["6.1.1"].key.quantity.value == 5
+    updated = pack.replace("6-2", "6-1").replace("number 4", "number 5")
+    assert to_lesson_chapter(owned(version=1, pack=updated), cache).keys == first.keys
+    assert to_lesson_chapter(owned(version=2, pack=updated), cache).keys["6.1.1"].key.quantity.value == 5
 
 
 def test_content_and_lesson_share_cached_keys_and_template_section(monkeypatch):
     from app.api.routes.courses import _content
 
     pack = ("## 1. Introduction\n**Clé:** legend\n## 6. Exercices\n### 6.1\n"
-            "#### 6.1.1\n**Clé:** number 4\n")
+            "#### 6.1.1\nCalcule 6-2.\n**Clé:** number 4\n")
     calls = []
     real = module.parse_pack
     monkeypatch.setattr(module, "parse_pack", lambda text, language, section: (
