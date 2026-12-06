@@ -27,12 +27,6 @@ MEASURE_WORDS = by_language(fr=r"\b(?:mesure[rz]?|mesurer)\b", en=r"\b(?:measure
                             nl=r"\b(?:meet|meten)\b", de=r"\b(?:miss|messe|messen|misst)\b")
 _PROCEDURE = by_language(fr=("Méthode", "Procédure"), en=("Method", "Procedure"),
                          nl=("Methode", "Werkwijze"), de=("Verfahren", "Methode"))
-_STATEMENT_HEADINGS = by_language(
-    fr=("exemple", "remarque", "conseil", "donné", "données", "cherché"),
-    en=("example", "note", "hint", "tip", "given", "find"),
-    nl=("voorbeeld", "opmerking", "hint", "tip", "gegeven", "gevraagd"),
-    de=("beispiel", "hinweis", "tipp", "gegeben", "gesucht"),
-)
 _BOLD_HEADING = re.compile(r"^\s*\*\*\s*([^*:\n]+?)\s*(?::\s*\*\*|\*\*\s*:)")
 _HEADING = re.compile(r"^####\s+(\d+\.\d+\.\d+)\b")
 _H2 = re.compile(r"^##\s+(\d+)\.\s")
@@ -69,26 +63,18 @@ def _stop_line(language: CourseLanguage) -> re.Pattern[str]:
     )
 
 
-def _is_stop(line: str, language: CourseLanguage, stop: re.Pattern[str]) -> bool:
-    if stop.match(line):
-        return True
-    heading = _BOLD_HEADING.match(line)
-    return bool(heading and heading.group(1).strip().casefold() not in _STATEMENT_HEADINGS[language]
-                and not _review_line(language).match(line))
-
-
 class _StatementLines:
     """Keep solutions out while allowing sequential, interleaved exercise parts."""
 
-    def __init__(self, language: CourseLanguage):
-        self.language = language
+    def __init__(self, language: CourseLanguage, solution_headings: set[int]):
         self.stop = _stop_line(language)
+        self.solution_headings = solution_headings
         self.in_statement = True
         self.seen: set[str] = set()
         self.last: str | None = None
 
-    def includes(self, line: str) -> bool:
-        if self.is_stop(line):
+    def includes(self, line: str, index: int) -> bool:
+        if self.is_stop(line, index):
             self.in_statement = False
             return False
         marker = _SUB.match(line)
@@ -102,8 +88,8 @@ class _StatementLines:
             self.last = letter
         return self.in_statement
 
-    def is_stop(self, line: str) -> bool:
-        return _is_stop(line, self.language, self.stop)
+    def is_stop(self, line: str, index: int) -> bool:
+        return bool(self.stop.match(line)) or index in self.solution_headings
 
 
 def _key_line(language: CourseLanguage) -> re.Pattern[str]:
@@ -308,15 +294,34 @@ def _leak_text(text: str) -> str:
             .replace("$", "").replace("**", "").replace("__", ""))
 
 
-_NUMBER_IN_TEXT = re.compile(r"(?<![\w\d])[+\-]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,]\d+)*(?:\s*/\s*\d+)?(?!\d)")
+_NUMBER_IN_TEXT = re.compile(r"(?<![\w\d])[+\-]?(?:\d+[ \t]+\d+[ \t]*/[ \t]*\d+|(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,]\d+)*(?:[ \t]*/[ \t]*\d+)?)(?!\d)")
+_UNIT_AFTER_NUMBER = re.compile(r"[ \t]*(km/h|m/s|°C|€|%|[A-Za-z]+(?:[²³23])?)(?!\w)")
+
+
+def _number_form(text: str, language: CourseLanguage) -> str:
+    text = _leak_text(text)
+    if re.search(r"\d\s+\d+\s*/\s*\d", text):
+        return "mixed"
+    if re.search(r"\d\s*/\s*\d", text):
+        return "fraction"
+    return "decimal" if ("." if language == "en" else ",") in text else "integer"
 
 
 def _key_in_statement(statement: str, key: object, source: str, language: CourseLanguage) -> bool:
     text = _leak_text(statement)
     if isinstance(key, NumberKey):
         for match in _NUMBER_IN_TEXT.finditer(text):
-            number = read_number(match.group(), language)
-            if number is not None and number.quantity.value == key.quantity.value:
+            candidate = match.group()
+            if _number_form(candidate, language) != _number_form(key.quantity.written, language):
+                continue
+            if key.quantity.unit is not None:
+                unit = _UNIT_AFTER_NUMBER.match(text, match.end())
+                if not unit:
+                    continue
+                candidate += " " + unit.group(1)
+            number = read_number(candidate, language)
+            if (number is not None and number.quantity.value == key.quantity.value
+                    and (key.quantity.unit is None or number.quantity.unit == key.quantity.unit)):
                 return True
         return False
     if isinstance(key, (SetKey, IntervalKey, PointKey, ExpressionKey)):
@@ -328,13 +333,70 @@ def _key_in_statement(statement: str, key: object, source: str, language: Course
     return False
 
 
-def _subref_exists(markdown: str, heading: str, suffix: str, language: CourseLanguage) -> bool:
+def _solution_heading_indexes(markdown: str, language: CourseLanguage) -> set[int]:
+    """Find bold blocks containing a key answer without interpreting their headings."""
+    lines = markdown.splitlines()
+    result: set[int] = set()
+    start = 0
+    outside_fence = False
+    while start < len(lines):
+        if _FENCE.match(lines[start]):
+            outside_fence = not outside_fence
+            start += 1
+            continue
+        if outside_fence or not _HEADING.match(lines[start]):
+            start += 1
+            continue
+        end = start + 1
+        fenced = False
+        while end < len(lines):
+            if _FENCE.match(lines[end]):
+                fenced = not fenced
+            elif not fenced and re.match(r"^#{1,4}\s", lines[end]):
+                break
+            end += 1
+        candidates: list[tuple[object, str]] = []
+        fenced = False
+        for line in lines[start + 1:end]:
+            if _FENCE.match(line):
+                fenced = not fenced
+                continue
+            match = _key_line(language).match(line) if not fenced else None
+            if match:
+                source, _ = _task_split(match.group(2))
+                try:
+                    key, _, _ = _read_key(source, language)
+                except (ValueError, BudgetExceeded, NotAlgebraic):
+                    continue
+                candidates.append((key, source))
+        fenced = False
+        for i in range(start + 1, end):
+            line = lines[i]
+            if _FENCE.match(line):
+                fenced = not fenced
+                continue
+            if fenced or not _BOLD_HEADING.match(line) or _review_line(language).match(line):
+                continue
+            block = [line]
+            for following in lines[i + 1:end]:
+                if (not following.strip() or _BOLD_HEADING.match(following) or _SUB.match(following)
+                        or _FENCE.match(following) or _stop_line(language).match(following)):
+                    break
+                block.append(following)
+            if any(_key_in_statement("\n".join(block), key, source, language) for key, source in candidates):
+                result.add(i)
+        start = end
+    return result
+
+
+def _subref_exists(markdown: str, heading: str, suffix: str, language: CourseLanguage,
+                   solution_headings: set[int]) -> bool:
     target = suffix.split()
     active, fenced, selected = False, False, False
     found = False
     named = len(target) == 1
-    statement = _StatementLines(language)
-    for line in markdown.splitlines():
+    statement = _StatementLines(language, solution_headings)
+    for index, line in enumerate(markdown.splitlines()):
         if _FENCE.match(line):
             fenced = not fenced
             continue
@@ -350,7 +412,7 @@ def _subref_exists(markdown: str, heading: str, suffix: str, language: CourseLan
             continue
         if _review_line(language).match(line):
             continue
-        if not statement.includes(line):
+        if not statement.includes(line, index):
             selected = False
             continue
         marker = _SUB.match(line)
@@ -364,24 +426,24 @@ def _subref_exists(markdown: str, heading: str, suffix: str, language: CourseLan
     return found and named
 
 
-def _figure_refs(markdown: str, language: CourseLanguage) -> set[str]:
+def _figure_refs(markdown: str, language: CourseLanguage, solution_headings: set[int]) -> set[str]:
     refs: set[str] = set()
     current, fenced = None, False
-    statement = _StatementLines(language)
-    for line in markdown.splitlines():
+    statement = _StatementLines(language, solution_headings)
+    for index, line in enumerate(markdown.splitlines()):
         if _FENCE.match(line):
             fenced = not fenced
             continue
         if fenced:
             continue
         if match := _HEADING.match(line):
-            current, statement = match.group(1), _StatementLines(language)
+            current, statement = match.group(1), _StatementLines(language, solution_headings)
             continue
         if re.match(r"^#{1,4}\s", line):
             current = None
         if _review_line(language).match(line):
             continue
-        if current and statement.includes(line) and (
+        if current and statement.includes(line, index) and (
             _FIGURE.search(line) or re.search(MEASURE_WORDS[language], line, re.I)
         ):
             refs.add(current)
@@ -396,7 +458,8 @@ def parse_pack(markdown: str, language: CourseLanguage, exercises_section: int |
     heading, section, fenced = None, None, False
     key_seen = False
     seen: set[str] = set()
-    figure_refs = _figure_refs(markdown, language)
+    solution_headings = _solution_heading_indexes(markdown, language)
+    figure_refs = _figure_refs(markdown, language, solution_headings)
     label = _key_line(language)
     review = _review_line(language)
     for line in markdown.splitlines():
@@ -448,7 +511,7 @@ def parse_pack(markdown: str, language: CourseLanguage, exercises_section: int |
         if not valid_suffix:
             issues.append(_issue(heading, "pack.key_unreadable"))
             continue
-        if suffix and not _subref_exists(markdown, heading, suffix, language):
+        if suffix and not _subref_exists(markdown, heading, suffix, language, solution_headings):
             issues.append(_issue(ref, "pack.key_unreadable"))
             continue
         if heading in figure_refs:
@@ -461,7 +524,8 @@ def parse_pack(markdown: str, language: CourseLanguage, exercises_section: int |
         try:
             source, task_text = _task_split(match.group(2))
             key, kind, rule = _read_key(source, language)
-            statement = exercise_statement(markdown, ref, language, pack_key=PackKey(key))
+            statement = exercise_statement(markdown, ref, language, pack_key=PackKey(key),
+                                           _solution_headings=solution_headings)
             if statement is not None and _key_in_statement(statement, key, source, language):
                 raise ValueError("pack.key_in_statement")
             task = _read_task(task_text, language) if task_text is not None else None
@@ -506,7 +570,8 @@ def _plain_emphasis(text: str) -> str:
 
 
 def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
-                       *, pack_key: PackKey | None = None) -> str | None:
+                       *, pack_key: PackKey | None = None,
+                       _solution_headings: set[int] | None = None) -> str | None:
     parts = ref.split(maxsplit=1)
     ident = parts[0]
     sub = parts[1].split()[0] if len(parts) > 1 else None
@@ -515,8 +580,10 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
     stem: list[str] = []
     chosen: list[str] = []
     whole: list[str] = []
-    statement_lines = _StatementLines(language)
-    for line in markdown.splitlines():
+    if _solution_headings is None:
+        _solution_headings = _solution_heading_indexes(markdown, language)
+    statement_lines = _StatementLines(language, _solution_headings)
+    for index, line in enumerate(markdown.splitlines()):
         if _FENCE.match(line):
             fenced = not fenced
             if active:
@@ -534,9 +601,9 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
             continue
         if _review_line(language).match(line):
             continue
-        if statement_lines.is_stop(line):
+        if statement_lines.is_stop(line, index):
             cut_found, whole_open = True, False
-        if not statement_lines.includes(line):
+        if not statement_lines.includes(line, index):
             selected = False
             continue
         marker = _SUB.match(line)

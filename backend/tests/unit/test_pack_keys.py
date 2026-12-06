@@ -411,7 +411,7 @@ def test_unknown_heading_stops_subquestion_solution(language, label, answer, unk
     first = f"a) 1+2\n**{answer} a):** 3\n**{label} a):** number 3\n"
     second = f"b) 2+4\n**{unknown}:** 6\n**{label} b):** number 6\n"
     pack = ("## 6. Exercises\n#### 6.1.1\n" + (first + second if interleaved else
-            f"a) 1+2\nb) 2+4\n**{unknown}:**\na) 3\nb) 6\n**{label} a):** number 3\n**{label} b):** number 6\n"))
+            f"a) 1+2\nb) 2+4\n**{unknown}:** 6\na) 3\nb) 6\n**{label} a):** number 3\n**{label} b):** number 6\n"))
     keys, issues = pack_keys(pack, language, 6)
     assert not issues and set(keys) == {"6.1.1 a)", "6.1.1 b)"}
     assert exercise_statement(pack, "6.1.1 b)", language) == "b) 2+4"
@@ -451,6 +451,65 @@ def test_structured_key_text_in_statement_is_refused(source, statement):
 def test_numeric_leak_uses_course_number_notation(language, label, written, key):
     pack = f"## 6. Exercises\n#### 6.1.1\nValue: {written}.\n**{label}:** number {key}\n"
     keys, issues = pack_keys(pack, language, 6)
+    assert not keys and [issue.code for issue in issues] == ["pack.key_in_statement"]
+
+
+@pytest.mark.parametrize("language,label,answer,data,notation", [
+    ("fr", "Clé", "Réponse", "Horaire", "Notation du cours"),
+    ("en", "Key", "Answer", "Timetable", "Course notation"),
+    ("nl", "Sleutel", "Antwoord", "Dienstregeling", "Cursusnotatie"),
+    ("de", "Schlüssel", "Antwort", "Fahrplan", "In Kursnotation"),
+])
+@pytest.mark.parametrize("heading_format", ["**{label}:**", "**{label}**:"])
+def test_unknown_data_heading_stays_while_solution_heading_stops(language, label, answer, data, notation, heading_format):
+    data_heading = heading_format.format(label=data)
+    solution_heading = heading_format.format(label=notation)
+    pack = (f"## 6. Exercises\n#### 6.1.1\nHow long?\n{data_heading}\n"
+            f"09:03 to 09:26\n\n{solution_heading}\n23 min\n"
+            f"**{answer}:** 23 min\n**{label}:** number 23 min\n")
+    keys, issues = pack_keys(pack, language, 6)
+    assert not issues and "6.1.1" in keys
+    assert exercise_statement(pack, "6.1.1", language) == f"How long?\n{data}:\n09:03 to 09:26"
+
+
+def test_multiple_data_headings_and_table_remain_on_the_card():
+    pack = ("## 6. Aufgaben\n#### 6.1.1\nWelche Verbindung?\n"
+            "**Verbindung 1:** ab 09:03, an 09:26\n"
+            "**Verbindung 2:** ab 10:02, an 10:41\n"
+            "**Angebote:**\n| a) 2 € | b) 4 € |\n"
+            "**Antwort:** 23 min\n**Schlüssel:** number 23 min\n")
+    keys, issues = pack_keys(pack, "de", 6)
+    assert not issues and "6.1.1" in keys
+    assert exercise_statement(pack, "6.1.1", "de") == (
+        "Welche Verbindung?\nVerbindung 1: ab 09:03, an 09:26\n"
+        "Verbindung 2: ab 10:02, an 10:41\nAngebote:\n| a) 2 € | b) 4 € |")
+
+
+@pytest.mark.parametrize("question,key", [
+    ("Gib 0,5 als Bruch an.", "1/2"),
+    ("Schreibe 1/2 als Dezimalzahl.", "0,5"),
+    ("Wandle 1 1/2 in einen unechten Bruch um.", "3/2"),
+    ("Wandle 7 cm um.", "7 dm"),
+    ("Berechne 7.", "7 cm"),
+])
+def test_numeric_key_allows_different_forms_or_units(question, key):
+    pack = f"## 6. Aufgaben\n#### 6.1.1\n{question}\n**Schlüssel:** number {key}\n"
+    keys, issues = pack_keys(pack, "de", 6)
+    assert not issues and "6.1.1" in keys
+    assert exercise_statement(pack, "6.1.1", "de") == question
+
+
+@pytest.mark.parametrize("question,key", [
+    ("24 Kinder, davon 12 Mädchen.", "12"),
+    ("Berechne 7 · 1.", "7"),
+    ("Hier stehen 1/2 und 3/2.", "1/2"),
+    ("Hier stehen 1 1/2 und 2 1/2.", "1 1/2"),
+    ("Ein Weg ist 7 cm lang.", "7 cm"),
+])
+def test_numeric_key_same_form_can_be_a_conservative_false_positive(question, key):
+    # A matching given value can be incidental; rejecting the binding is the intended limit.
+    pack = f"## 6. Aufgaben\n#### 6.1.1\n{question}\n**Schlüssel:** number {key}\n"
+    keys, issues = pack_keys(pack, "de", 6)
     assert not keys and [issue.code for issue in issues] == ["pack.key_in_statement"]
 
 
