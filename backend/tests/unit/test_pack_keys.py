@@ -263,7 +263,43 @@ def test_removing_emphasis_preserves_unpaired_delimiters_inside_mathematics():
                                      "A) 3\nB) 4\nC) 5\nD) 6"])
 def test_incomplete_or_ambiguous_choice_statement_is_unbindable(options):
     pack = f"## 6. Tasks\n### 6.1\n#### 6.1.1\nChoose.\n{options}\n**Key:** choice B of A B C\n"
+    keys, issues = pack_keys(pack, "en", 6)
+    assert not keys and [issue.code for issue in issues] == ["pack.key_choice_options"]
     assert exercise_statement(pack, "6.1.1", "en") is None
+
+
+@pytest.mark.parametrize("language,label", [("fr", "Clé"), ("en", "Key"),
+                                             ("nl", "Sleutel"), ("de", "Schlüssel")])
+@pytest.mark.parametrize("options,key", [
+    ("A category: north or south.", "choice North of North South"),
+    ("(VeryLongLabel) north, (B) south", "choice VeryLongLabel of VeryLongLabel B"),
+    ("(A) north, (B) south, (B) east", "choice B of A B"),
+])
+def test_invalid_choice_options_are_rejected_and_removed(language, label, options, key):
+    from app.domain.messages.issues import issue_text
+
+    pack = (f"## 6. Exercises\n#### 6.1.1\na) {options}\n**{label} a):** {key}\n"
+            "## 7. Review\nNone.\n")
+    keys, issues = pack_keys(pack, language, 6)
+    assert not keys and [issue.code for issue in issues] == ["pack.key_choice_options"]
+    assert issues[0].where == "exercice 6.1.1 a)"
+    assert issue_text(issues[0], language) and "VeryLongLabel" not in issue_text(issues[0], language)
+    cleaned, count = drop_invalid_keys(pack, language, issues, 7, 6)
+    assert count == 1 and f"**{label} a):**" not in cleaned and "6.1.1 a)" in cleaned
+
+
+@pytest.mark.parametrize("language,label", [("fr", "Clé"), ("en", "Key"),
+                                             ("nl", "Sleutel"), ("de", "Schlüssel")])
+def test_labelled_choice_and_word_variants_are_valid(language, label):
+    from app.domain.answers.check import check
+
+    pack = (f"## 6. Exercises\n#### 6.1.1\na) Pick (A) north, (B) south.\n"
+            f"**{label} a):** choice A of A B\n"
+            f"b) Name the direction.\n**{label} b):** word north / northern\n")
+    keys, issues = pack_keys(pack, language, 6)
+    assert not issues and set(keys) == {"6.1.1 a)", "6.1.1 b)"}
+    assert exercise_statement(pack, "6.1.1 a)", language) == "a) Pick (A) north, (B) south."
+    assert check(keys["6.1.1 b)"].key, "northern", language).verdict == "correct"
 
 
 def test_non_choice_subquestions_still_block_a_whole_statement():

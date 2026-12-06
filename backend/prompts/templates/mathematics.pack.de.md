@@ -64,6 +64,10 @@ Synonyme, die der Kurs nicht verwendet, nur wenn das Material erlaubt, das zu sa
 
 ## 6. Typische Aufgaben
 
+<!-- Für ein Fachwort oder eine Kategorie aus dem Material, etwa „Zeitpunkt oder
+Zeitspanne“, schreibe **Schlüssel a):** word Zeitpunkt; trenne zulässige Varianten
+mit „ / “. Verwende choice nur, wenn das Material die Optionen mit (A), (B) … beschriftet. -->
+
 <!-- Materiallösungen stehen ausschließlich unter **Antwort:** oder **Antwort a):**,
 vor dem zugehörigen Schlüssel. Verwende keine eigenen Lösungsüberschriften wie „In Kursnotation“. -->
 

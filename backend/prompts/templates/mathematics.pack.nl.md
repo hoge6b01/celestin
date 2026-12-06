@@ -64,6 +64,10 @@ zeggen. -->
 
 ## 6. Typische oefeningen
 
+<!-- Schrijf voor een vakterm of categorie uit het materiaal, zoals „tijdstip of tijdsduur”,
+**Sleutel a):** word tijdstip; scheid toegestane varianten met „ / ”. Gebruik choice
+alleen als het materiaal de opties met (A), (B) enzovoort aanduidt. -->
+
 <!-- Zet materiaaloplossingen alleen onder **Antwoord:** of **Antwoord a):**, vóór de
 bijbehorende sleutel. Verzin geen oplossingskoppen zoals „In cursusnotatie”. -->
 

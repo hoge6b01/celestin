@@ -44,6 +44,7 @@ _ISSUE_FR = {
     "pack.key_kind": "le type de réponse de la clé est inconnu",
     "pack.key_unreadable": "la clé n'est pas lisible dans la notation du cours",
     "pack.key_in_statement": "la réponse de la clé apparaît dans l'énoncé",
+    "pack.key_choice_options": "les options de la clé ne sont pas correctement indiquées dans l'énoncé",
     "pack.key_task": "la tâche de vérification est mal formée",
     "pack.key_class": "l'expression de la clé n'appartient pas à la classe vérifiable",
     "pack.key_figure": "la clé ne peut pas vérifier une tâche qui dépend d'une figure ou d'une mesure",
@@ -526,7 +527,11 @@ def parse_pack(markdown: str, language: CourseLanguage, exercises_section: int |
             source, task_text = _task_split(match.group(2))
             key, kind, rule = _read_key(source, language)
             statement = exercise_statement(markdown, ref, language, pack_key=PackKey(key),
-                                           _solution_headings=solution_headings)
+                                           _solution_headings=solution_headings, _validate_choice=False)
+            if isinstance(key, ChoiceKey):
+                sub = suffix.split()[0] if suffix else None
+                if statement is None or not choice_options_present(statement, key, sub=sub):
+                    raise ValueError("pack.key_choice_options")
             if statement is not None and _key_in_statement(statement, key, source, language):
                 raise ValueError("pack.key_in_statement")
             task = _read_task(task_text, language) if task_text is not None else None
@@ -543,8 +548,10 @@ def pack_keys(markdown: str, language: CourseLanguage, exercises_section: int | 
     return keys, issues
 
 
-def choice_options_present(statement: str, key: ChoiceKey) -> bool:
+def choice_options_present(statement: str, key: ChoiceKey, *, sub: str | None = None) -> bool:
     """Every option must be explicitly labelled with a nonempty value in the cut text."""
+    if sub:
+        statement = re.sub(r"(?im)^\s*(?:[-*]\s*)?" + re.escape(sub) + r"\s*", "", statement, count=1)
     options = key.options
     folded = [option.casefold() for option in options]
     if (not 2 <= len(options) <= 4 or len(set(folded)) != len(options)
@@ -572,7 +579,8 @@ def _plain_emphasis(text: str) -> str:
 
 def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
                        *, pack_key: PackKey | None = None,
-                       _solution_headings: set[int] | None = None) -> str | None:
+                       _solution_headings: set[int] | None = None,
+                       _validate_choice: bool = True) -> str | None:
     parts = ref.split(maxsplit=1)
     ident = parts[0]
     sub = parts[1].split()[0] if len(parts) > 1 else None
@@ -639,7 +647,7 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
     if (not statement or _contains_label(statement, language) or _FIGURE.search(statement)
             or re.search(MEASURE_WORDS[language], statement, re.I)):
         return None
-    if choice_key is not None and not choice_options_present(statement, choice_key):
+    if _validate_choice and choice_key is not None and not choice_options_present(statement, choice_key, sub=sub):
         return None
     return statement
 

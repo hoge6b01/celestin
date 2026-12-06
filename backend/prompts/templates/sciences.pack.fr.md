@@ -62,6 +62,10 @@ seulement si le matériel permet de le dire. -->
 
 ## 6. Exercices types
 
+<!-- Pour un terme ou une catégorie du matériel, par exemple « instant ou durée », écris
+**Clé a):** word instant ; sépare les variantes acceptées par « / ». Utilise choice
+uniquement si le matériel étiquette les options (A), (B), etc. -->
+
 <!-- Place les solutions du matériel uniquement sous **Réponse:** ou **Réponse a):**,
 avant la clé correspondante. N’invente pas de titre de solution comme « En notation du cours ». -->
 

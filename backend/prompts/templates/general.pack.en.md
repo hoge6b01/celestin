@@ -52,6 +52,10 @@ saying so. -->
 
 ## 6. Typical exercises
 
+<!-- For a term or category from the material, such as “instant or duration”, write
+**Key a):** word instant; separate accepted variants with “ / ”. Use choice only when
+the material labels its options (A), (B) and so on. -->
+
 <!-- Put material solutions only under **Answer:** or **Answer a):**, before the
 corresponding key. Do not invent solution headings such as “In course notation”. -->
 
