@@ -52,13 +52,37 @@ _EMPTY_VERIFY = by_language(fr=("Aucun.", "Aucune."), en=("None.",), nl=("Geen."
 
 
 def _stop_line(language: CourseLanguage) -> re.Pattern[str]:
-    # A stop ends the whole exercise statement: later part markers may be solutions.
     labels = (*ANSWER_LABEL[language], *_PROCEDURE[language], KEY_LABEL[language])
     words = "|".join(map(re.escape, labels))
     return re.compile(
         r"^\s*(?:(?:[-*>]|\d+[.)])\s*)*(?:\*\*\s*)?(?:" + words
         + r")(?:\s+[^:\n*]+)?\s*(?::\s*\*\*|\*\*\s*:|:)", re.I
     )
+
+
+class _StatementLines:
+    """Keep solutions out while allowing sequential, interleaved exercise parts."""
+
+    def __init__(self, language: CourseLanguage):
+        self.stop = _stop_line(language)
+        self.in_statement = True
+        self.seen: set[str] = set()
+        self.last: str | None = None
+
+    def includes(self, line: str) -> bool:
+        if self.stop.match(line):
+            self.in_statement = False
+            return False
+        marker = _SUB.match(line)
+        if marker:
+            letter = marker.group(1).casefold()
+            if not self.in_statement:
+                if letter in self.seen or self.last is None or ord(letter) != ord(self.last) + 1:
+                    return False
+                self.in_statement = True
+            self.seen.add(letter)
+            self.last = letter
+        return self.in_statement
 
 
 def _key_line(language: CourseLanguage) -> re.Pattern[str]:
@@ -261,7 +285,7 @@ def _subref_exists(markdown: str, heading: str, suffix: str, language: CourseLan
     active, fenced, selected = False, False, False
     found = False
     named = len(target) == 1
-    stop = _stop_line(language)
+    statement = _StatementLines(language)
     for line in markdown.splitlines():
         if _FENCE.match(line):
             fenced = not fenced
@@ -278,8 +302,9 @@ def _subref_exists(markdown: str, heading: str, suffix: str, language: CourseLan
             continue
         if _review_line(language).match(line):
             continue
-        if stop.match(line):
-            break
+        if not statement.includes(line):
+            selected = False
+            continue
         marker = _SUB.match(line)
         if marker:
             selected = marker.group(1).casefold() + ")" == target[0].casefold()
@@ -293,8 +318,8 @@ def _subref_exists(markdown: str, heading: str, suffix: str, language: CourseLan
 
 def _figure_refs(markdown: str, language: CourseLanguage) -> set[str]:
     refs: set[str] = set()
-    current, in_statement, fenced = None, False, False
-    stop = _stop_line(language)
+    current, fenced = None, False
+    statement = _StatementLines(language)
     for line in markdown.splitlines():
         if _FENCE.match(line):
             fenced = not fenced
@@ -302,16 +327,13 @@ def _figure_refs(markdown: str, language: CourseLanguage) -> set[str]:
         if fenced:
             continue
         if match := _HEADING.match(line):
-            current, in_statement = match.group(1), True
+            current, statement = match.group(1), _StatementLines(language)
             continue
         if re.match(r"^#{1,4}\s", line):
-            current, in_statement = None, False
+            current = None
         if _review_line(language).match(line):
             continue
-        if current and stop.match(line):
-            in_statement = False
-            continue
-        if current and in_statement and (
+        if current and statement.includes(line) and (
             _FIGURE.search(line) or re.search(MEASURE_WORDS[language], line, re.I)
         ):
             refs.add(current)
@@ -438,11 +460,11 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
     ident = parts[0]
     sub = parts[1].split()[0] if len(parts) > 1 else None
     active, fenced, cut_found = False, False, False
-    seen_sub, selected, found = False, False, False
+    seen_sub, selected, found, whole_open = False, False, False, True
     stem: list[str] = []
     chosen: list[str] = []
     whole: list[str] = []
-    stop = _stop_line(language)
+    statement_lines = _StatementLines(language)
     for line in markdown.splitlines():
         if _FENCE.match(line):
             fenced = not fenced
@@ -461,9 +483,11 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
             continue
         if _review_line(language).match(line):
             continue
-        if stop.match(line):
-            cut_found = True
-            break
+        if statement_lines.stop.match(line):
+            cut_found, whole_open = True, False
+        if not statement_lines.includes(line):
+            selected = False
+            continue
         marker = _SUB.match(line)
         if marker:
             seen_sub = True
@@ -471,7 +495,8 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
             if selected and found:
                 return None
             found = found or selected
-        whole.append(line)
+        if whole_open:
+            whole.append(line)
         if selected:
             chosen.append(line)
         elif not seen_sub:

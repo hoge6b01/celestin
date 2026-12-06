@@ -218,13 +218,11 @@ def test_key_removal_keeps_legend_outside_exercises():
     assert count == 1 and "**Key:** legend" in cleaned and "number invalid" not in cleaned
 
 
-def test_subquestions_after_a_key_are_not_treated_as_open_statements():
+def test_interleaved_subquestion_keys_do_not_hide_later_subquestions():
     pack = ("## 6. Exercises\n### 6.1\n#### 6.1.1\na) Calculate 2+2.\n"
             "- **Key a):** number 4\nb) Calculate 2+3.\n* **Key b):** number 5\n")
     keys, issues = pack_keys(pack, "en", 6)
-    assert set(keys) == {"6.1.1 a)"}
-    assert [issue.code for issue in issues] == ["pack.key_unreadable"]
-    assert exercise_statement(pack, "6.1.1 b)", "en") is None
+    assert not issues and set(keys) == {"6.1.1 a)", "6.1.1 b)"}
 
 
 @pytest.mark.parametrize("language,label", [("de", "Schlüssel"), ("fr", "Clé"),
@@ -277,7 +275,8 @@ def test_non_choice_subquestions_still_block_a_whole_statement():
     ("fr", "Clé", "Réponse", "Méthode"), ("en", "Key", "Answer", "Method"),
     ("nl", "Sleutel", "Antwoord", "Methode"), ("de", "Schlüssel", "Antwort", "Verfahren"),
 ])
-def test_subquestions_keep_only_their_statement_and_bind(language, label, answer, method):
+@pytest.mark.parametrize("interleaved", [False, True])
+def test_subquestions_keep_only_their_statement_and_bind(language, label, answer, method, interleaved):
     from app.domain.progress import Progress
     from app.services.tools import registry
     from tests.fixtures.curricula import ctx_for
@@ -288,7 +287,8 @@ def test_subquestions_keep_only_their_statement_and_bind(language, label, answer
     second = "b) Second question.\n"
     first_solution = f"**{method} a):** secret method A\nsecret continuation A\n**{answer} a):** secret answer A\n**{label} a):** number 7\n"
     second_solution = f"**{method} b):** secret method B\nsecret continuation B\n**{answer} b):** secret answer B\n**{label} b):** number 4 g\n"
-    pack = header + first + second + first_solution + second_solution
+    pack = header + (first + first_solution + second + second_solution if interleaved
+                     else first + second + first_solution + second_solution)
     keys, issues = pack_keys(pack, language, 6)
     assert not issues and set(keys) == {"6.1.2 a)", "6.1.2 b)"}
     statement = exercise_statement(pack, "6.1.2 b)", language)
@@ -308,13 +308,14 @@ def test_subquestions_keep_only_their_statement_and_bind(language, label, answer
     ("fr", "Clé", "Réponse", "Méthode"), ("en", "Key", "Answer", "Method"),
     ("nl", "Sleutel", "Antwoord", "Methode"), ("de", "Schlüssel", "Antwort", "Verfahren"),
 ])
-def test_figure_scan_ignores_solution_parts_after_stop(language, label, answer, method):
+def test_figure_scan_resumes_at_next_part_but_ignores_previous_solution(language, label, answer, method):
     prefix = (f"## 6. Exercises\n### 6.1 Topic\n#### 6.1.2\nShared.\na) First.\n"
               f"**{method} a):** [[figure: solution only]]\n**{answer} a):** 7\n**{label} a):** number 7\n")
     suffix = f"\n**{answer} b):** 4\n**{label} b):** number 4\n"
-    keys, issues = pack_keys(prefix + "b) [[figure: solution only]]" + suffix, language, 6)
-    assert set(keys) == {"6.1.2 a)"}
-    assert [issue.code for issue in issues] == ["pack.key_unreadable"]
+    keys, issues = pack_keys(prefix + "b) Second." + suffix, language, 6)
+    assert not issues and "6.1.2 b)" in keys
+    keys, issues = pack_keys(prefix + "b) [[figure: required]]" + suffix, language, 6)
+    assert "6.1.2 b)" not in keys and any(issue.code == "pack.key_figure" for issue in issues)
 
 
 @pytest.mark.parametrize("language,label,stop", [
@@ -354,6 +355,34 @@ def test_answer_and_key_stops_do_not_resume_at_solution_markers(language, label,
     assert not issues and set(keys) == {"6.1.1 a)", "6.1.1 b)"}
     assert exercise_statement(pack, "6.1.1 a)", language) == "a) 2+3"
     assert exercise_statement(pack, "6.1.1 b)", language) == "b) 3+4"
+
+
+@pytest.mark.parametrize("language,label,answer", [
+    ("fr", "Clé", "Réponse"), ("en", "Key", "Answer"),
+    ("nl", "Sleutel", "Antwoord"), ("de", "Schlüssel", "Antwort"),
+])
+def test_table_without_line_markers_never_opens_solution_parts(language, label, answer):
+    pack = (f"## 6. Exercises\n#### 6.1.1\n| a) 2+3 | b) 3+4 |\n"
+            f"**{answer}:**\na) Secret solution A.\nb) Secret solution B.\n"
+            f"**{label} a):** number 5\n")
+    keys, issues = pack_keys(pack, language, 6)
+    assert not keys and [issue.code for issue in issues] == ["pack.key_unreadable"]
+    assert exercise_statement(pack, "6.1.1 a)", language) is None
+
+
+@pytest.mark.parametrize("language,label,answer", [
+    ("fr", "Clé", "Réponse"), ("en", "Key", "Answer"),
+    ("nl", "Sleutel", "Antwoord"), ("de", "Schlüssel", "Antwort"),
+])
+def test_solution_markers_do_not_resume_until_next_unseen_part(language, label, answer):
+    pack = (f"## 6. Exercises\n#### 6.1.1\na) First.\n**{answer} a):**\n"
+            f"a) [[figure: solution]]\nc) Secret solution.\n"
+            f"b) Second.\n**{answer} b):**\nb) Secret answer.\n"
+            f"**{label} a):** number 5\n**{label} b):** number 7\n")
+    keys, issues = pack_keys(pack, language, 6)
+    assert not issues and set(keys) == {"6.1.1 a)", "6.1.1 b)"}
+    assert exercise_statement(pack, "6.1.1 a)", language) == "a) First."
+    assert exercise_statement(pack, "6.1.1 b)", language) == "b) Second."
 
 
 @pytest.mark.parametrize("language,word", [("fr", "Rappel"), ("en", "Review"), ("nl", "Herhaling"), ("de", "Wiederholung")])
