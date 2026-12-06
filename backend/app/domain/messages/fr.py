@@ -149,6 +149,7 @@ MESSAGES: dict[str, str] = {
     "issue.pack.key_duplicate": "clé en double pour cette partie de l'exercice",
     "issue.pack.key_kind": "le type de réponse de la clé est inconnu",
     "issue.pack.key_unreadable": "la clé n'est pas lisible dans la notation du cours",
+    "issue.pack.key_in_statement": "la réponse de la clé apparaît dans l'énoncé",
     "issue.pack.key_task": "la tâche de vérification est mal formée",
     "issue.pack.key_class": "l'expression de la clé n'appartient pas à la classe vérifiable",
     "issue.pack.key_figure": "la clé ne peut pas vérifier une tâche qui dépend d'une figure ou d'une mesure",

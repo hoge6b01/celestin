@@ -21,6 +21,10 @@ def test_synthetic_chapter_has_both_keys_and_required_verdicts():
     keys, issues = pack_keys(content.pack, "de", 6)
     assert not issues and set(keys) == {"6.1.1", "6.1.2", "6.1.3 a)", "6.1.3 b)"}
     from app.domain.answers.keys import exercise_statement
+    assert exercise_statement(content.pack, "6.1.1", "de") == (
+        "Ein Weg ist 2100 m lang, ein zweiter 1640 m. Wie lang sind beide zusammen? Gib die Länge mit Einheit an.")
+    assert exercise_statement(content.pack, "6.1.2", "de") == "Welche Zahl ist gerade? (A) 5, (B) 8, (C) 9"
+    assert exercise_statement(content.pack, "6.1.3 a)", "de") == "Rechne die Längen um.\na) Wie viele Meter sind 1 km?"
     statement = exercise_statement(content.pack, "6.1.3 b)", "de")
     assert statement == ("Rechne die Längen um.\nb) Ein Weg ist 2100 m lang, ein zweiter 1640 m. "
                          "Wie lang sind beide zusammen? Gib die Länge mit Einheit an.")

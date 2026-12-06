@@ -150,6 +150,7 @@ MESSAGES: dict[str, str] = {
     "issue.pack.key_duplicate": "dubbele sleutel voor dit deel van de oefening",
     "issue.pack.key_kind": "het antwoordtype van de sleutel is onbekend",
     "issue.pack.key_unreadable": "de sleutel is niet leesbaar in de notatie van de cursus",
+    "issue.pack.key_in_statement": "het antwoord van de sleutel staat in de opgave",
     "issue.pack.key_task": "de controletaak is ongeldig",
     "issue.pack.key_class": "de uitdrukking van de sleutel valt buiten de controleerbare klasse",
     "issue.pack.key_figure": "een sleutel kan een taak met een figuur of meting niet controleren",

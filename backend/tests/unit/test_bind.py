@@ -50,6 +50,16 @@ def test_pack_card_replaces_model_statement_and_creates_pending_presentation():
     assert "number 4" not in result.card.model_dump_json()
 
 
+def test_key_in_statement_cannot_bind_a_card():
+    ctx = context()
+    ctx.pack = "## 6. Aufgaben\n#### 6.1.1\nBerechne: 4 ist gegeben.\n**Schlüssel:** number 4\n"
+    ctx.keys, issues = pack_keys(ctx.pack, "de", 6)
+    assert not ctx.keys and [issue.code for issue in issues] == ["pack.key_in_statement"]
+    result = show({"kind": "exercise", "title": "Aufgabe", "statement": "Berechne.",
+                   "check": {"exercise": "6.1.1"}}, ctx)
+    assert getattr(result.card, "exercise_id", None) is None and not ctx.presentations
+
+
 def test_binding_logs_only_ids_and_codes(caplog):
     ctx = context()
     secret = "private material and model text"

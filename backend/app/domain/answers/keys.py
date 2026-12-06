@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from fractions import Fraction
 import re
+import unicodedata
 from time import monotonic
 from typing import Literal
 
@@ -26,6 +27,13 @@ MEASURE_WORDS = by_language(fr=r"\b(?:mesure[rz]?|mesurer)\b", en=r"\b(?:measure
                             nl=r"\b(?:meet|meten)\b", de=r"\b(?:miss|messe|messen|misst)\b")
 _PROCEDURE = by_language(fr=("Méthode", "Procédure"), en=("Method", "Procedure"),
                          nl=("Methode", "Werkwijze"), de=("Verfahren", "Methode"))
+_STATEMENT_HEADINGS = by_language(
+    fr=("exemple", "remarque", "conseil", "donné", "données", "cherché"),
+    en=("example", "note", "hint", "tip", "given", "find"),
+    nl=("voorbeeld", "opmerking", "hint", "tip", "gegeven", "gevraagd"),
+    de=("beispiel", "hinweis", "tipp", "gegeben", "gesucht"),
+)
+_BOLD_HEADING = re.compile(r"^\s*\*\*\s*([^*:\n]+?)\s*(?::\s*\*\*|\*\*\s*:)")
 _HEADING = re.compile(r"^####\s+(\d+\.\d+\.\d+)\b")
 _H2 = re.compile(r"^##\s+(\d+)\.\s")
 _FENCE = re.compile(r"^\s*(```|~~~)")
@@ -40,6 +48,7 @@ _ISSUE_FR = {
     "pack.key_duplicate": "clé en double pour cette partie de l'exercice",
     "pack.key_kind": "le type de réponse de la clé est inconnu",
     "pack.key_unreadable": "la clé n'est pas lisible dans la notation du cours",
+    "pack.key_in_statement": "la réponse de la clé apparaît dans l'énoncé",
     "pack.key_task": "la tâche de vérification est mal formée",
     "pack.key_class": "l'expression de la clé n'appartient pas à la classe vérifiable",
     "pack.key_figure": "la clé ne peut pas vérifier une tâche qui dépend d'une figure ou d'une mesure",
@@ -60,17 +69,26 @@ def _stop_line(language: CourseLanguage) -> re.Pattern[str]:
     )
 
 
+def _is_stop(line: str, language: CourseLanguage, stop: re.Pattern[str]) -> bool:
+    if stop.match(line):
+        return True
+    heading = _BOLD_HEADING.match(line)
+    return bool(heading and heading.group(1).strip().casefold() not in _STATEMENT_HEADINGS[language]
+                and not _review_line(language).match(line))
+
+
 class _StatementLines:
     """Keep solutions out while allowing sequential, interleaved exercise parts."""
 
     def __init__(self, language: CourseLanguage):
+        self.language = language
         self.stop = _stop_line(language)
         self.in_statement = True
         self.seen: set[str] = set()
         self.last: str | None = None
 
     def includes(self, line: str) -> bool:
-        if self.stop.match(line):
+        if self.is_stop(line):
             self.in_statement = False
             return False
         marker = _SUB.match(line)
@@ -83,6 +101,9 @@ class _StatementLines:
             self.seen.add(letter)
             self.last = letter
         return self.in_statement
+
+    def is_stop(self, line: str) -> bool:
+        return _is_stop(line, self.language, self.stop)
 
 
 def _key_line(language: CourseLanguage) -> re.Pattern[str]:
@@ -280,6 +301,33 @@ def _agreement(key: object, task: Evaluate | Solve, kind: str, rule: Rule, langu
         deadline.reset(token)
 
 
+def _leak_text(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text).replace("−", "-")
+    text = re.sub(r"\\(?:mathrm|text)\s*\{([^{}]*)\}", r"\1", text)
+    return (text.replace(r"\,", " ").replace(r"\{", "{").replace(r"\}", "}")
+            .replace("$", "").replace("**", "").replace("__", ""))
+
+
+_NUMBER_IN_TEXT = re.compile(r"(?<![\w\d])[+\-]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,]\d+)*(?:\s*/\s*\d+)?(?!\d)")
+
+
+def _key_in_statement(statement: str, key: object, source: str, language: CourseLanguage) -> bool:
+    text = _leak_text(statement)
+    if isinstance(key, NumberKey):
+        for match in _NUMBER_IN_TEXT.finditer(text):
+            number = read_number(match.group(), language)
+            if number is not None and number.quantity.value == key.quantity.value:
+                return True
+        return False
+    if isinstance(key, (SetKey, IntervalKey, PointKey, ExpressionKey)):
+        value = re.sub(r"^(?:set|interval|point|expression)\s+", "", source, flags=re.I)
+        value = re.sub(r"\s+(?:form\s+\w+|round\s+-?\d+|±\s*\S+)\s*$", "", value)
+        normal = lambda s: re.sub(r"\s+", "", _leak_text(s)).casefold()
+        needle = normal(value)
+        return bool(needle and needle in normal(text))
+    return False
+
+
 def _subref_exists(markdown: str, heading: str, suffix: str, language: CourseLanguage) -> bool:
     target = suffix.split()
     active, fenced, selected = False, False, False
@@ -413,6 +461,9 @@ def parse_pack(markdown: str, language: CourseLanguage, exercises_section: int |
         try:
             source, task_text = _task_split(match.group(2))
             key, kind, rule = _read_key(source, language)
+            statement = exercise_statement(markdown, ref, language, pack_key=PackKey(key))
+            if statement is not None and _key_in_statement(statement, key, source, language):
+                raise ValueError("pack.key_in_statement")
             task = _read_task(task_text, language) if task_text is not None else None
             status = _agreement(key, task, kind, rule, language) if task else "material"
             keys[ref] = PackKey(key, task, status)
@@ -483,7 +534,7 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
             continue
         if _review_line(language).match(line):
             continue
-        if statement_lines.stop.match(line):
+        if statement_lines.is_stop(line):
             cut_found, whole_open = True, False
         if not statement_lines.includes(line):
             selected = False

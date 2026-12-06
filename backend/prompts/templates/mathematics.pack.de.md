@@ -64,6 +64,9 @@ Synonyme, die der Kurs nicht verwendet, nur wenn das Material erlaubt, das zu sa
 
 ## 6. Typische Aufgaben
 
+<!-- Materiallösungen stehen ausschließlich unter **Antwort:** oder **Antwort a):**,
+vor dem zugehörigen Schlüssel. Verwende keine eigenen Lösungsüberschriften wie „In Kursnotation“. -->
+
 <!-- Bei ausdrücklicher Wiederholung: **Wiederholung:** Kannst du das noch? (Wortlaut des Materials, 1–60 Zeichen). -->
 
 <!-- Kopiere für jede verwendbare Lösung aus dem Material eine Schlüsselzeile, ohne eine Lösung zu berechnen. Ein Schlüssel je Teilaufgabe oder benanntem Teil. Beispiele: **Schlüssel:** number 374; **Schlüssel a):** set {2; 3} | solve x^2-5x+6=0; **Schlüssel:** choice B of A B C D. Optional: round <d>, ±<t>, form <Form>; Aufgabe: solve <Relation> oder eval <Term> at <Variable> = <Wert>. Kein Schlüssel bei fehlender oder unsicherer Lösung und wenn eine Abbildung oder Messung nötig ist. Verlangt die Aufgabe eine bestimmte Einheit, ausdrücklich oder als nächstgrößere oder nächstkleinere Einheit, setze form unit. Beispiel: Für 4000 mg in der nächstgrößeren Einheit schreibe bei der Materiallösung 4 g **Schlüssel:** number 4 g form unit. -->

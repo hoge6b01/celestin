@@ -82,7 +82,7 @@ def test_malformed_tasks_and_non_x_variables():
     pack = """## 6. Aufgaben
 ### 6.1 Aufgaben
 #### 6.1.1
-Löse t=2.
+Löse t+1=3.
 **Schlüssel:** number 2 | solve t=2
 #### 6.1.2
 **Schlüssel:** number 3 | solve x+=2
@@ -383,6 +383,75 @@ def test_solution_markers_do_not_resume_until_next_unseen_part(language, label, 
     assert not issues and set(keys) == {"6.1.1 a)", "6.1.1 b)"}
     assert exercise_statement(pack, "6.1.1 a)", language) == "a) First."
     assert exercise_statement(pack, "6.1.1 b)", language) == "b) Second."
+
+
+@pytest.mark.parametrize("language,label,unknown,example", [
+    ("fr", "Clé", "En notation du cours", "Exemple"),
+    ("en", "Key", "In course notation", "Example"),
+    ("nl", "Sleutel", "In cursusnotatie", "Voorbeeld"),
+    ("de", "Schlüssel", "In Kursnotation", "Beispiel"),
+])
+def test_unknown_bold_heading_stops_and_known_example_remains(language, label, unknown, example):
+    pack = (f"## 6. Exercises\n#### 6.1.1\n**{example}:** Calculate 2+3.\n"
+            f"**{unknown}:** $5\\,\\mathrm{{g}}$.\n**{label}:** number 5\n")
+    keys, issues = pack_keys(pack, language, 6)
+    assert not issues and "6.1.1" in keys
+    assert exercise_statement(pack, "6.1.1", language) == f"{example}: Calculate 2+3."
+    assert exercise_statement(pack.replace(f"**{unknown}:**", f"**{unknown}**:"), "6.1.1", language) == f"{example}: Calculate 2+3."
+
+
+@pytest.mark.parametrize("language,label,answer,unknown", [
+    ("fr", "Clé", "Réponse", "En notation du cours"),
+    ("en", "Key", "Answer", "In course notation"),
+    ("nl", "Sleutel", "Antwoord", "In cursusnotatie"),
+    ("de", "Schlüssel", "Antwort", "In Kursnotation"),
+])
+@pytest.mark.parametrize("interleaved", [False, True])
+def test_unknown_heading_stops_subquestion_solution(language, label, answer, unknown, interleaved):
+    first = f"a) 1+2\n**{answer} a):** 3\n**{label} a):** number 3\n"
+    second = f"b) 2+4\n**{unknown}:** 6\n**{label} b):** number 6\n"
+    pack = ("## 6. Exercises\n#### 6.1.1\n" + (first + second if interleaved else
+            f"a) 1+2\nb) 2+4\n**{unknown}:**\na) 3\nb) 6\n**{label} a):** number 3\n**{label} b):** number 6\n"))
+    keys, issues = pack_keys(pack, language, 6)
+    assert not issues and set(keys) == {"6.1.1 a)", "6.1.1 b)"}
+    assert exercise_statement(pack, "6.1.1 b)", language) == "b) 2+4"
+
+
+@pytest.mark.parametrize("language,label", [("fr", "Clé"), ("en", "Key"), ("nl", "Sleutel"), ("de", "Schlüssel")])
+@pytest.mark.parametrize("statement,ref", [("Value 5 appears in the stem.\na) Solve.", "6.1.1 a)"),
+                                          ("Stem.\na) Contains $5\\,\\mathrm{g}$.", "6.1.1 a)"),
+                                          ("Calculate 2+3; the number is 5.", "6.1.1")])
+def test_key_value_in_card_refuses_binding_and_creates_review_note(language, label, statement, ref):
+    suffix = " a)" if ref.endswith(" a)") else ""
+    pack = f"## 6. Exercises\n#### 6.1.1\n{statement}\n**{label}{suffix}:** number 5\n## 7. Review\nNone.\n"
+    keys, issues = pack_keys(pack, language, 6)
+    assert ref not in keys and [issue.code for issue in issues] == ["pack.key_in_statement"]
+    cleaned, count = drop_invalid_keys(pack, language, issues, 7, 6)
+    assert count == 1 and f"**{label}{suffix}:**" not in cleaned and ref in cleaned
+
+
+@pytest.mark.parametrize("source,statement", [
+    ("set {2; 3}", "Result is $\\{2; 3\\}$."),
+    ("interval [2; 3]", "Result is [2; 3]."),
+    ("point (2; 3)", "Result is (2; 3)."),
+    ("expression x+2", "Result is $x + 2$."),
+])
+def test_structured_key_text_in_statement_is_refused(source, statement):
+    pack = f"## 6. Exercises\n#### 6.1.1\n{statement}\n**Schlüssel:** {source}\n"
+    keys, issues = pack_keys(pack, "de", 6)
+    assert not keys and [issue.code for issue in issues] == ["pack.key_in_statement"]
+
+
+@pytest.mark.parametrize("language,label,written,key", [
+    ("de", "Schlüssel", r"$1\,\mathrm{234,5}$", "1234,5"),
+    ("fr", "Clé", r"$1\,\text{234,5}$", "1234,5"),
+    ("nl", "Sleutel", "1 234,5", "1234,5"),
+    ("en", "Key", "1,234.5", "1234.5"),
+])
+def test_numeric_leak_uses_course_number_notation(language, label, written, key):
+    pack = f"## 6. Exercises\n#### 6.1.1\nValue: {written}.\n**{label}:** number {key}\n"
+    keys, issues = pack_keys(pack, language, 6)
+    assert not keys and [issue.code for issue in issues] == ["pack.key_in_statement"]
 
 
 @pytest.mark.parametrize("language,word", [("fr", "Rappel"), ("en", "Review"), ("nl", "Herhaling"), ("de", "Wiederholung")])

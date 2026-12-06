@@ -62,6 +62,9 @@ the material allows saying so. -->
 
 ## 6. Typical exercises
 
+<!-- Put material solutions only under **Answer:** or **Answer a):**, before the
+corresponding key. Do not invent solution headings such as “In course notation”. -->
+
 <!-- For explicit review: **Review:** Do you remember? (material’s own words, 1–60 characters). -->
 
 <!-- For each usable solution in the material, copy a key line without calculating a solution. One key per subquestion or named part. Examples: **Key:** number 374; **Key a):** set {2; 3} | solve x^2-5x+6=0; **Key:** choice B of A B C D. Optional rules: round <d>, ±<t>, form <form>; optional task: solve <relation> or eval <expression> at <variable> = <value>. No key when the solution is missing, doubtful, or a figure or measurement is needed. If the exercise requires a particular unit, explicitly or as the next larger or next smaller unit, add form unit. Example: for 4000 mg in the next larger unit, if the material gives 4 g, write **Key:** number 4 g form unit. -->
