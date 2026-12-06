@@ -27,6 +27,7 @@ MEASURE_WORDS = by_language(fr=r"\b(?:mesure[rz]?|mesurer)\b", en=r"\b(?:measure
                             nl=r"\b(?:meet|meten)\b", de=r"\b(?:miss|messe|messen|misst)\b")
 _PROCEDURE = by_language(fr=("Méthode", "Procédure"), en=("Method", "Procedure"),
                          nl=("Methode", "Werkwijze"), de=("Verfahren", "Methode"))
+_DECIMAL_SEPARATOR = by_language(fr=",", en=".", nl=",", de=",")
 _BOLD_HEADING = re.compile(r"^\s*\*\*\s*([^*:\n]+?)\s*(?::\s*\*\*|\*\*\s*:)")
 _HEADING = re.compile(r"^####\s+(\d+\.\d+\.\d+)\b")
 _H2 = re.compile(r"^##\s+(\d+)\.\s")
@@ -304,7 +305,7 @@ def _number_form(text: str, language: CourseLanguage) -> str:
         return "mixed"
     if re.search(r"\d\s*/\s*\d", text):
         return "fraction"
-    return "decimal" if ("." if language == "en" else ",") in text else "integer"
+    return "decimal" if _DECIMAL_SEPARATOR[language] in text else "integer"
 
 
 def _key_in_statement(statement: str, key: object, source: str, language: CourseLanguage) -> bool:
