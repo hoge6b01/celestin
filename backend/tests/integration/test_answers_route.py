@@ -169,6 +169,13 @@ async def test_closed_revision_refuses_new_submission(make_client):
 async def test_material_agreement_and_choice_bases(make_client, status, key, answer, basis):
     client, _ = make_client(FakeLLM([]), language="de")
     async with client:
+        if key.startswith("choice"):
+            with client.app.state.repos.chapters._factory() as s:
+                chapter = s.get(ChapterRow, CHAPTER_ID)
+                chapter.pack = chapter.pack.replace(
+                    "#### 6.1.1\n", "#### 6.1.1\n(A) Rot, (B) Blau, (C) Grün.\n", 1
+                )
+                s.commit()
         ident = _presentation(client, status=status, key=key)
         result = await client.post("/api/answers", json=_body(ident, answer, source="choice" if key.startswith("choice") else "card"))
         assert result.status_code == 200 and result.json()["verdict"] == "correct"
