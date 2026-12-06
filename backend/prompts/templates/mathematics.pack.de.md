@@ -64,9 +64,13 @@ Synonyme, die der Kurs nicht verwendet, nur wenn das Material erlaubt, das zu sa
 
 ## 6. Typische Aufgaben
 
+<!-- Ein Schlüssel gehört nur zu einer Aufgabe, deren eigene Lösung im Material steht.
+Das Ergebnis einer Beispielrechnung ist nie der Schlüssel einer anderen Aufgabe.
+Ein gelöstes Beispiel erhält eine eigene Aufgabe mit eigenem Text. -->
+
 <!-- Für ein Fachwort oder eine Kategorie aus dem Material, etwa „Zeitpunkt oder
-Zeitspanne“, schreibe **Schlüssel a):** word Zeitpunkt; trenne zulässige Varianten
-mit „ / “. Verwende choice nur, wenn das Material die Optionen mit (A), (B) … beschriftet. -->
+Zeitspanne“, schreibe **Schlüssel a):** word Zeitpunkt / Zeitpunkte; gib zulässige Einzahl, Mehrzahl und Schreibvarianten
+mit „ / “ getrennt an. Verwende choice nur, wenn das Material die Optionen mit (A), (B) … beschriftet. -->
 
 <!-- Materiallösungen stehen ausschließlich unter **Antwort:** oder **Antwort a):**,
 vor dem zugehörigen Schlüssel. Verwende keine eigenen Lösungsüberschriften wie „In Kursnotation“. -->

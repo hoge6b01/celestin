@@ -63,8 +63,12 @@ cursus niet gebruikt, alleen als het materiaal toelaat dat te zeggen. -->
 
 ## 6. Typische oefeningen
 
+<!-- Een sleutel hoort alleen bij een opgave waarvan de eigen oplossing in het materiaal
+staat. Het resultaat van een uitgewerkt voorbeeld is nooit de sleutel van een andere
+opgave. Maak van een uitgewerkt voorbeeld een eigen opgave met een eigen tekst. -->
+
 <!-- Schrijf voor een vakterm of categorie uit het materiaal, zoals „tijdstip of tijdsduur”,
-**Sleutel a):** word tijdstip; scheid toegestane varianten met „ / ”. Gebruik choice
+**Sleutel a):** word tijdstip / tijdstippen; scheid toegestane enkelvouds-, meervouds- en schrijfvarianten met „ / ”. Gebruik choice
 alleen als het materiaal de opties met (A), (B) enzovoort aanduidt. -->
 
 <!-- Zet materiaaloplossingen alleen onder **Antwoord:** of **Antwoord a):**, vóór de

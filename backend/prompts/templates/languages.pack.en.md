@@ -59,8 +59,12 @@ only if the material allows saying so. -->
 
 ## 6. Typical exercises
 
+<!-- A key belongs only to an exercise whose own solution is in the material. The result
+of a worked example is never the key to another exercise. Give a worked example
+its own exercise with its own text. -->
+
 <!-- For a term or category from the material, such as “instant or duration”, write
-**Key a):** word instant; separate accepted variants with “ / ”. Use choice only when
+**Key a):** word instant / instants; separate accepted singular, plural and spelling variants with “ / ”. Use choice only when
 the material labels its options (A), (B) and so on. -->
 
 <!-- Put material solutions only under **Answer:** or **Answer a):**, before the

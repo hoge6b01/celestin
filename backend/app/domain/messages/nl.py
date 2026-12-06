@@ -152,6 +152,7 @@ MESSAGES: dict[str, str] = {
     "issue.pack.key_unreadable": "de sleutel is niet leesbaar in de notatie van de cursus",
     "issue.pack.key_in_statement": "het antwoord van de sleutel staat in de opgave",
     "issue.pack.key_choice_options": "de opties van de sleutel staan niet correct aangeduid in de opgave",
+    "issue.pack.key_statement": "de opgave voor deze sleutel kan niet eenduidig worden uitgesneden",
     "issue.pack.key_task": "de controletaak is ongeldig",
     "issue.pack.key_class": "de uitdrukking van de sleutel valt buiten de controleerbare klasse",
     "issue.pack.key_figure": "een sleutel kan een taak met een figuur of meting niet controleren",

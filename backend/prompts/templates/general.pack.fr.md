@@ -53,8 +53,12 @@ matériel permet de le dire. -->
 
 ## 6. Exercices types
 
+<!-- Une clé ne concerne qu'un exercice dont la propre solution figure dans le matériel.
+Le résultat d'un exemple résolu n'est jamais la clé d'un autre exercice. Fais de
+l'exemple résolu un exercice distinct avec son propre énoncé. -->
+
 <!-- Pour un terme ou une catégorie du matériel, par exemple « instant ou durée », écris
-**Clé a):** word instant ; sépare les variantes acceptées par « / ». Utilise choice
+**Clé a):** word instant / instants ; sépare le singulier, le pluriel et les variantes orthographiques acceptés par « / ». Utilise choice
 uniquement si le matériel étiquette les options (A), (B), etc. -->
 
 <!-- Place les solutions du matériel uniquement sous **Réponse:** ou **Réponse a):**,

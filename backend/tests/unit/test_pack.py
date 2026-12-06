@@ -7,10 +7,14 @@ from app.domain.pack import chapter_title, index_pack, parse_template
 
 
 def test_key_issues_are_validated_with_pack():
-    pack = maths().replace("#### 6.1.1\n", "#### 6.1.1\n**Clé:** number 374\n", 1)
+    pack = maths().replace(
+        "**Tracer le graphique de $f(x) = 2x - 1$.**\n**Méthode :** deux points.\n"
+        "**Réponse :** la droite passant par $(0 ; -1)$ et $(1 ; 1)$.",
+        "**Calculer 8 + 9.**\n**Réponse :** 17.\n**Clé:** number 17", 1,
+    )
     index, issues = index_pack(pack, template("mathematics"))
     assert not issues and index.keys == frozenset({"6.1.1"})
-    invalid = pack.replace("number 374", "number trois")
+    invalid = pack.replace("number 17", "number trois")
     index, issues = index_pack(invalid, template("mathematics"))
     assert index is None and any(issue.code == "pack.key_unreadable" for issue in issues)
 

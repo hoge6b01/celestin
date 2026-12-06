@@ -151,6 +151,7 @@ MESSAGES: dict[str, str] = {
     "issue.pack.key_unreadable": "la clé n'est pas lisible dans la notation du cours",
     "issue.pack.key_in_statement": "la réponse de la clé apparaît dans l'énoncé",
     "issue.pack.key_choice_options": "les options de la clé ne sont pas correctement indiquées dans l'énoncé",
+    "issue.pack.key_statement": "l'énoncé de cette clé ne peut pas être extrait sans ambiguïté",
     "issue.pack.key_task": "la tâche de vérification est mal formée",
     "issue.pack.key_class": "l'expression de la clé n'appartient pas à la classe vérifiable",
     "issue.pack.key_figure": "la clé ne peut pas vérifier une tâche qui dépend d'une figure ou d'une mesure",

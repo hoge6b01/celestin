@@ -17,8 +17,8 @@ def test_authoring_pack_prefix_files_are_byte_stable():
 
 @pytest.mark.parametrize("subject", ["general", "languages", "mathematics", "sciences"])
 @pytest.mark.parametrize("language,example", [
-    ("fr", "**Clé a):** word instant"), ("en", "**Key a):** word instant"),
-    ("nl", "**Sleutel a):** word tijdstip"), ("de", "**Schlüssel a):** word Zeitpunkt"),
+    ("fr", "**Clé a):** word instant / instants"), ("en", "**Key a):** word instant / instants"),
+    ("nl", "**Sleutel a):** word tijdstip / tijdstippen"), ("de", "**Schlüssel a):** word Zeitpunkt / Zeitpunkte"),
 ])
 def test_pack_templates_explain_word_variants_and_labelled_choices(subject, language, example):
     text = (BACKEND / "prompts/templates" / f"{subject}.pack.{language}.md").read_text(encoding="utf-8")

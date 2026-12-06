@@ -152,6 +152,7 @@ MESSAGES: dict[str, str] = {
     "issue.pack.key_unreadable": "der Schlüssel ist in der Kursnotation nicht lesbar",
     "issue.pack.key_in_statement": "die Antwort des Schlüssels steht im Aufgabentext",
     "issue.pack.key_choice_options": "die Optionen des Schlüssels sind im Aufgabentext nicht korrekt beschriftet",
+    "issue.pack.key_statement": "der Aufgabentext für diesen Schlüssel kann nicht eindeutig ausgeschnitten werden",
     "issue.pack.key_task": "die Prüfaufgabe ist fehlerhaft",
     "issue.pack.key_class": "der Schlüsselausdruck gehört nicht zur prüfbaren Klasse",
     "issue.pack.key_figure": "ein Schlüssel kann eine Aufgabe mit Abbildung oder Messung nicht prüfen",

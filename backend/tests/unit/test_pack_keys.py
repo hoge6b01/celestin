@@ -48,12 +48,12 @@ b) 3+3
 def test_issues_fences_and_task_agreement():
     pack = """## 6. Aufgaben
 ### 6.1 Aufgaben
-#### 6.1.2
-Löse x²-5x+6=0.
-**Schlüssel:** set {2; 3} | solve x²-5x+6=0
 ```
 **Schlüssel:** number 999
 ```
+#### 6.1.2
+Löse x²-5x+6=0.
+**Schlüssel:** set {2; 3} | solve x²-5x+6=0
 #### 6.1.3
 Löse x=2.
 **Schlüssel:** number 3 | solve x=2
@@ -107,10 +107,10 @@ def test_key_rejects_rules_and_forms_that_do_not_apply(line):
 
 
 def test_keyed_units_do_not_claim_unproven_task_agreement():
-    pack = "## 6. Aufgaben\n### 6.1 Aufgaben\n#### 6.1.1\n**Schlüssel:** number 2 m | solve x=2\n"
+    pack = "## 6. Aufgaben\n### 6.1 Aufgaben\n#### 6.1.1\nBerechne die Länge.\n**Schlüssel:** number 2 m | solve x=2\n"
     keys, issues = pack_keys(pack, "de", 6)
     assert not issues and keys["6.1.1"].status == "material"
-    mismatch = "## 6. Aufgaben\n### 6.1 Aufgaben\n#### 6.1.1\n**Schlüssel:** number 3001 g | eval 3000 at x = 0\n"
+    mismatch = "## 6. Aufgaben\n### 6.1 Aufgaben\n#### 6.1.1\nBerechne die Masse.\n**Schlüssel:** number 3001 g | eval 3000 at x = 0\n"
     keys, issues = pack_keys(mismatch, "de", 6)
     assert not issues and keys["6.1.1"].status == "needs_review"
     keys, issues = pack_keys(mismatch.replace("3001 g |", "3001 g ±2 |"), "de", 6)
@@ -141,8 +141,10 @@ def test_recomputation_disagreement_and_bounded_inconclusive_task():
     pack = """## 6. Aufgaben
 ### 6.1 Aufgaben
 #### 6.1.1
+Löse die Gleichung.
 **Schlüssel:** set {2; 4} | solve x²-5x+6=0
 #### 6.1.2
+Löse die Gleichung.
 **Schlüssel:** number 4 | solve x^25=4
 """
     keys, issues = pack_keys(pack, "de", 6)
@@ -155,7 +157,7 @@ def test_recomputation_budget_exhaustion_cannot_claim_agreement(monkeypatch):
     import app.domain.answers.keys as module
     from app.domain.answers.budget import BudgetExceeded
     monkeypatch.setattr(module, "_agreement_inner", lambda *args: (_ for _ in ()).throw(BudgetExceeded()))
-    pack = "## 6. Aufgaben\n### 6.1\n#### 6.1.1\n**Schlüssel:** number 2 | solve x=2\n"
+    pack = "## 6. Aufgaben\n### 6.1\n#### 6.1.1\nLöse die Gleichung.\n**Schlüssel:** number 2 | solve x=2\n"
     keys, issues = pack_keys(pack, "de", 6)
     assert not issues and keys["6.1.1"].status == "material"
 
@@ -203,7 +205,7 @@ def test_bulleted_key_does_not_imply_a_measurement():
 
 def test_key_legend_outside_exercise_section_is_ignored():
     pack = ("## 1. Introduction\n**Key:** a legend\n#### 1.1.1\n**Key:** a legend\n"
-            "## 6. Exercises\n### 6.1\n#### 6.1.1\n**Key:** number 4\n"
+            "## 6. Exercises\n### 6.1\n#### 6.1.1\nCalculate 2+2.\n**Key:** number 4\n"
             "## 7. Review\n- **Key:** a legend\n")
     keys, issues = pack_keys(pack, "en", 6)
     assert set(keys) == {"6.1.1"} and not issues
@@ -304,6 +306,40 @@ def test_labelled_choice_and_word_variants_are_valid(language, label):
 
 def test_non_choice_subquestions_still_block_a_whole_statement():
     pack = "## 6. Tasks\n### 6.1\n#### 6.1.1\nCalculate.\nA) 3\nB) 4\n**Key:** number 3\n"
+    assert exercise_statement(pack, "6.1.1", "en") is None
+
+
+@pytest.mark.parametrize("language,label,answer", [("fr", "Clé", "Réponse"), ("en", "Key", "Answer"),
+                                                    ("nl", "Sleutel", "Antwoord"), ("de", "Schlüssel", "Antwort")])
+@pytest.mark.parametrize("parts", ["a) Convert 18 m.\nb) Convert 4 km.",
+                                    "| a) 18 m | b) 4 km |\n| c) 2 m | d) 6 km |",
+                                    "| a)18 m | b)4 km |",
+                                    "| Item | Task |\n|---|---|\n| **a)** 18 m | b) 4 km |"])
+def test_whole_exercise_key_is_rejected_for_subquestions(language, label, answer, parts):
+    pack = (f"## 6. Exercises\n#### 6.1.1\nConvert the quantities.\n{parts}\n"
+            f"**{answer}:** Example: 2 dm = 200 mm\n**{label}:** number 200 mm form unit\n"
+            "## 7. Review\nNone.\n")
+    keys, issues = pack_keys(pack, language, 6)
+    assert not keys and [issue.code for issue in issues] == ["pack.key_statement"]
+    assert exercise_statement(pack, "6.1.1", language) is None
+    cleaned, count = drop_invalid_keys(pack, language, issues, 7, 6)
+    assert count == 1 and f"**{label}:**" not in cleaned and "6.1.1" in cleaned
+
+
+@pytest.mark.parametrize("language,label", [("fr", "Clé"), ("en", "Key"),
+                                             ("nl", "Sleutel"), ("de", "Schlüssel")])
+def test_missing_cut_statement_is_a_key_issue(language, label):
+    pack = f"## 6. Exercises\n#### 6.1.1\n**{label}:** number 7\n"
+    keys, issues = pack_keys(pack, language, 6)
+    assert not keys and [issue.code for issue in issues] == ["pack.key_statement"]
+
+
+def test_whole_choice_key_cannot_bind_table_with_subquestions():
+    pack = ("## 6. Exercises\n#### 6.1.1\nChoose.\n"
+            "| a) (A) red, (B) blue | b) (A) small, (B) large |\n"
+            "**Key:** choice B of A B\n")
+    keys, issues = pack_keys(pack, "en", 6)
+    assert not keys and [issue.code for issue in issues] == ["pack.key_statement"]
     assert exercise_statement(pack, "6.1.1", "en") is None
 
 
@@ -512,13 +548,13 @@ def test_multiple_data_headings_and_table_remain_on_the_card():
     pack = ("## 6. Aufgaben\n#### 6.1.1\nWelche Verbindung?\n"
             "**Verbindung 1:** ab 09:03, an 09:26\n"
             "**Verbindung 2:** ab 10:02, an 10:41\n"
-            "**Angebote:**\n| a) 2 € | b) 4 € |\n"
+            "**Angebote:**\n| Tarif | 2 € | 4 € |\n"
             "**Antwort:** 23 min\n**Schlüssel:** number 23 min\n")
     keys, issues = pack_keys(pack, "de", 6)
     assert not issues and "6.1.1" in keys
     assert exercise_statement(pack, "6.1.1", "de") == (
         "Welche Verbindung?\nVerbindung 1: ab 09:03, an 09:26\n"
-        "Verbindung 2: ab 10:02, an 10:41\nAngebote:\n| a) 2 € | b) 4 € |")
+        "Verbindung 2: ab 10:02, an 10:41\nAngebote:\n| Tarif | 2 € | 4 € |")
 
 
 @pytest.mark.parametrize("question,key", [
@@ -563,7 +599,7 @@ def test_review_label_is_indexed_and_not_in_statement(language, word):
 @pytest.mark.parametrize("line,code", [
     ("## 6. Exercises\n**Review:** Hi\n", "pack.label_outside"),
     ("## 6. Exercises\n#### 6.1.1\n**Review:** \n", "pack.label_length"),
-    ("## 6. Exercises\n#### 6.1.1\n**Key:** number 4\n**Review:** Late\n", "pack.label_position"),
+    ("## 6. Exercises\n#### 6.1.1\nCalculate 2+2.\n**Key:** number 4\n**Review:** Late\n", "pack.label_position"),
     ("## 6. Exercises\n#### 6.1.1\n**Review:** " + "x" * 61 + "\n", "pack.label_length"),
     ("## 6. Exercises\n#### 6.1.1\n**Review:** One\n**Review:** Two\n", "pack.label_duplicate"),
 ])

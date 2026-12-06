@@ -151,6 +151,7 @@ MESSAGES: dict[str, str] = {
     "issue.pack.key_unreadable": "the key cannot be read in the course's notation",
     "issue.pack.key_in_statement": "the key's answer appears in the exercise statement",
     "issue.pack.key_choice_options": "the key's options are not properly labelled in the exercise statement",
+    "issue.pack.key_statement": "the exercise statement for this key cannot be extracted unambiguously",
     "issue.pack.key_task": "the checking task is malformed",
     "issue.pack.key_class": "the key's expression is outside the checkable class",
     "issue.pack.key_figure": "a key cannot check a task that depends on a figure or measurement",

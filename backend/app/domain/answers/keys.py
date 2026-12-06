@@ -34,6 +34,7 @@ _H2 = re.compile(r"^##\s+(\d+)\.\s")
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _FIGURE = re.compile(r"(?:\[\[?(?:figure|figuur|abbildung|diagram|afbeelding|image|illustration)(?:[:\s\]])|!\[|\b(?:figure required|abbildung erforderlich)\b)", re.I)
 _SUB = re.compile(r"^\s*(?:[-*]\s*)?(?:\*\*)?([a-z])\)(?:\*\*)?\s*(.*)$", re.I)
+_TABLE_SUB = re.compile(r"\|\s*(?:\*\*)?[a-z]\)(?:\*\*)?", re.I)
 _ISSUE_FR = {
     "pack.label_outside": "la marque doit se trouver sous un exercice de la section des exercices",
     "pack.label_position": "la marque doit précéder les lignes de clés",
@@ -45,6 +46,7 @@ _ISSUE_FR = {
     "pack.key_unreadable": "la clé n'est pas lisible dans la notation du cours",
     "pack.key_in_statement": "la réponse de la clé apparaît dans l'énoncé",
     "pack.key_choice_options": "les options de la clé ne sont pas correctement indiquées dans l'énoncé",
+    "pack.key_statement": "l'énoncé de cette clé ne peut pas être extrait sans ambiguïté",
     "pack.key_task": "la tâche de vérification est mal formée",
     "pack.key_class": "l'expression de la clé n'appartient pas à la classe vérifiable",
     "pack.key_figure": "la clé ne peut pas vérifier une tâche qui dépend d'une figure ou d'une mesure",
@@ -526,15 +528,17 @@ def parse_pack(markdown: str, language: CourseLanguage, exercises_section: int |
         try:
             source, task_text = _task_split(match.group(2))
             key, kind, rule = _read_key(source, language)
+            task = _read_task(task_text, language) if task_text is not None else None
             statement = exercise_statement(markdown, ref, language, pack_key=PackKey(key),
                                            _solution_headings=solution_headings, _validate_choice=False)
             if isinstance(key, ChoiceKey):
                 sub = suffix.split()[0] if suffix else None
-                if statement is None or not choice_options_present(statement, key, sub=sub):
+                if statement is not None and not choice_options_present(statement, key, sub=sub):
                     raise ValueError("pack.key_choice_options")
-            if statement is not None and _key_in_statement(statement, key, source, language):
+            if statement is None:
+                raise ValueError("pack.key_statement")
+            if _key_in_statement(statement, key, source, language):
                 raise ValueError("pack.key_in_statement")
-            task = _read_task(task_text, language) if task_text is not None else None
             status = _agreement(key, task, kind, rule, language) if task else "material"
             keys[ref] = PackKey(key, task, status)
         except (ValueError, BudgetExceeded, NotAlgebraic) as error:
@@ -586,6 +590,7 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
     sub = parts[1].split()[0] if len(parts) > 1 else None
     active, fenced, cut_found = False, False, False
     seen_sub, selected, found, whole_open = False, False, False, True
+    table_parts, line_parts = False, []
     stem: list[str] = []
     chosen: list[str] = []
     whole: list[str] = []
@@ -616,8 +621,11 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
             selected = False
             continue
         marker = _SUB.match(line)
+        if _TABLE_SUB.search(line):
+            seen_sub, table_parts = True, True
         if marker:
             seen_sub = True
+            line_parts.append(marker.group(1))
             selected = sub is not None and marker.group(1).casefold() + ")" == sub.casefold()
             if selected and found:
                 return None
@@ -641,7 +649,8 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
             return None
         statement = _plain_emphasis("\n".join(stem + chosen).strip())
     else:
-        if seen_sub and choice_key is None:
+        if seen_sub and (choice_key is None or table_parts
+                         or any(not part.isupper() for part in line_parts)):
             return None
         statement = _plain_emphasis("\n".join(whole).strip())
     if (not statement or _contains_label(statement, language) or _FIGURE.search(statement)
