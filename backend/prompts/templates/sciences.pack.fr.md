@@ -62,6 +62,13 @@ seulement si le matériel permet de le dire. -->
 
 ## 6. Exercices types
 
+<!-- Une clé number contient une seule valeur ; « / » pour les variantes est réservé à word,
+jamais à number. Si un exercice admet plusieurs réponses justes, comme « Donne un nombre »
+ou « Donne un exemple », et que le matériel ne les énumère pas toutes explicitement, ne
+écris pas de clé. Ne crée pas non plus de clé si un point à vérifier indique une solution
+incomplète ou un simple exemple. Pour word, indique les formulations équivalentes de la
+solution du matériel, par exemple word sans reste / 0 / reste 0 et word correct / juste. -->
+
 <!-- Une clé ne concerne qu'un exercice dont la propre solution figure dans le matériel.
 Le résultat d'un exemple résolu n'est jamais la clé d'un autre exercice. Fais de
 l'exemple résolu un exercice distinct avec son propre énoncé. -->

@@ -53,6 +53,13 @@ alleen als het materiaal toelaat dat te zeggen. -->
 
 ## 6. Typische oefeningen
 
+<!-- Een number-sleutel bevat precies één waarde; „ / ” voor alternatieven mag alleen bij
+word, nooit bij number. Laat de sleutel weg als een opgave meerdere juiste antwoorden
+toelaat, zoals „Geef een getal” of „Noem een voorbeeld”, en het materiaal ze niet allemaal
+uitdrukkelijk noemt. Schrijf ook geen sleutel als een controlepunt zegt dat de oplossing
+onvolledig is of slechts een voorbeeld. Geef bij word gelijkwaardige schrijfwijzen van de
+materiaaloplossing, bijvoorbeeld word zonder rest / 0 / rest 0 en word juist / klopt. -->
+
 <!-- Een sleutel hoort alleen bij een opgave waarvan de eigen oplossing in het materiaal
 staat. Het resultaat van een uitgewerkt voorbeeld is nooit de sleutel van een andere
 opgave. Maak van een uitgewerkt voorbeeld een eigen opgave met een eigen tekst. -->

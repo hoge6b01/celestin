@@ -20,6 +20,15 @@ def test_number_notation_and_other_readers(language, decimal):
     assert read_word(" ÉLÈVE ") == "eleve"
 
 
+@pytest.mark.parametrize("language", ["fr", "en", "nl", "de"])
+def test_number_rejects_chained_fractions_but_keeps_units_and_mixed_numbers(language):
+    assert read_number("2 / 3 / 6", language) is None
+    assert read_number("2 / 3 / 4 / 6 / 12", language) is None
+    assert read_number("3/4", language).quantity.value == F(3, 4)
+    assert read_number("2 1/4", language).quantity.value == F(9, 4)
+    assert read_number("3/4 km/h", language).quantity.value == F(3, 4)
+
+
 def test_german_forms_and_unambiguous_sets():
     assert read_number("12.500", "de").quantity.value == F(12500)
     assert read_number("0,1̄", "de").quantity.value == F(1, 9)

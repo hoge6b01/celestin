@@ -106,6 +106,23 @@ def test_key_rejects_rules_and_forms_that_do_not_apply(line):
     assert [issue.code for issue in issues] == ["pack.key_unreadable"]
 
 
+@pytest.mark.parametrize("language,label", [("fr", "Clé"), ("en", "Key"),
+                                             ("nl", "Sleutel"), ("de", "Schlüssel")])
+def test_chained_fraction_is_unreadable_in_key_and_answer(language, label):
+    from app.domain.answers.check import check
+
+    pack = f"## 6. Exercises\n#### 6.1.1\nCalculate the fraction.\n**{label}:** number 2 / 3 / 6\n"
+    keys, issues = pack_keys(pack, language, 6)
+    assert not keys and [issue.code for issue in issues] == ["pack.key_unreadable"]
+    valid = pack.replace("2 / 3 / 6", "3/4")
+    keys, issues = pack_keys(valid, language, 6)
+    assert not issues and check(keys["6.1.1"].key, "2 / 3 / 6", language).verdict == "unreadable"
+    assert check(keys["6.1.1"].key, "3/4", language).verdict == "correct"
+    mixed = valid.replace("3/4", "2 1/4")
+    keys, issues = pack_keys(mixed, language, 6)
+    assert not issues and check(keys["6.1.1"].key, "2 1/4", language).verdict == "correct"
+
+
 def test_keyed_units_do_not_claim_unproven_task_agreement():
     pack = "## 6. Aufgaben\n### 6.1 Aufgaben\n#### 6.1.1\nBerechne die Länge.\n**Schlüssel:** number 2 m | solve x=2\n"
     keys, issues = pack_keys(pack, "de", 6)

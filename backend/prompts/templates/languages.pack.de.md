@@ -59,6 +59,14 @@ wenn das Material erlaubt, das zu sagen. -->
 
 ## 6. Typische Aufgaben
 
+<!-- Ein number-Schlüssel enthält genau einen Wert; „ / “ für Alternativen ist nur bei
+word erlaubt, nie bei number. Lässt eine Aufgabe mehrere richtige Antworten zu, etwa
+„Gib eine Zahl an“ oder „Nenne ein Beispiel“, und nennt das Material nicht ausdrücklich
+alle, schreibe keinen Schlüssel. Auch bei einem Prüfhinweis, dass eine Lösung unvollständig
+oder nur ein Beispiel ist, schreibe keinen Schlüssel. Gib bei word gleichwertige
+Schreibweisen der Materiallösung an, z. B. word ohne Rest / 0 / Rest 0 und
+word richtig / stimmt. -->
+
 <!-- Ein Schlüssel gehört nur zu einer Aufgabe, deren eigene Lösung im Material steht.
 Das Ergebnis einer Beispielrechnung ist nie der Schlüssel einer anderen Aufgabe.
 Ein gelöstes Beispiel erhält eine eigene Aufgabe mit eigenem Text. -->

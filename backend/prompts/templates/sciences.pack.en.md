@@ -62,6 +62,13 @@ the material allows saying so. -->
 
 ## 6. Typical exercises
 
+<!-- A number key contains exactly one value; use “ / ” for alternatives only with word,
+never with number. If an exercise allows several correct answers, such as “Give a number”
+or “Give an example”, and the material does not explicitly list all of them, write no key.
+Also write no key if a review note says the solution is incomplete or only an example.
+For word keys include equivalent forms of the material solution, for example
+word no remainder / 0 / remainder 0 and word correct / right. -->
+
 <!-- A key belongs only to an exercise whose own solution is in the material. The result
 of a worked example is never the key to another exercise. Give a worked example
 its own exercise with its own text. -->

@@ -138,6 +138,8 @@ def read_number(text: str, language: CourseLanguage) -> ReadNumber | None:
         # Named constants and variables are expressions, not units.
         if symbol not in ("pi", "sqrt"):
             unit, text = read_unit(symbol), text[:unit_match.start()].strip()
+    if text.count("/") > 1:
+        return None
     if _GERMAN_GROUPING[language]:
         text = re.sub(r"(?<![\d.])[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?(?![\d.])",
                       lambda m: m.group().replace(".", "") if THOUSANDS_DOT.fullmatch(m.group()) else m.group(), text)
