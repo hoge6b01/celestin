@@ -52,6 +52,7 @@ _EMPTY_VERIFY = by_language(fr=("Aucun.", "Aucune."), en=("None.",), nl=("Geen."
 
 
 def _stop_line(language: CourseLanguage) -> re.Pattern[str]:
+    # A stop ends the whole exercise statement: later part markers may be solutions.
     labels = (*ANSWER_LABEL[language], *_PROCEDURE[language], KEY_LABEL[language])
     words = "|".join(map(re.escape, labels))
     return re.compile(
@@ -278,8 +279,7 @@ def _subref_exists(markdown: str, heading: str, suffix: str, language: CourseLan
         if _review_line(language).match(line):
             continue
         if stop.match(line):
-            selected = False
-            continue
+            break
         marker = _SUB.match(line)
         if marker:
             selected = marker.group(1).casefold() + ")" == target[0].casefold()
@@ -311,8 +311,6 @@ def _figure_refs(markdown: str, language: CourseLanguage) -> set[str]:
         if current and stop.match(line):
             in_statement = False
             continue
-        if current and _SUB.match(line):
-            in_statement = True
         if current and in_statement and (
             _FIGURE.search(line) or re.search(MEASURE_WORDS[language], line, re.I)
         ):
@@ -440,7 +438,7 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
     ident = parts[0]
     sub = parts[1].split()[0] if len(parts) > 1 else None
     active, fenced, cut_found = False, False, False
-    seen_sub, selected, found, in_statement, whole_open = False, False, False, True, True
+    seen_sub, selected, found = False, False, False
     stem: list[str] = []
     chosen: list[str] = []
     whole: list[str] = []
@@ -464,22 +462,20 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
         if _review_line(language).match(line):
             continue
         if stop.match(line):
-            cut_found, in_statement, whole_open = True, False, False
-            continue
+            cut_found = True
+            break
         marker = _SUB.match(line)
         if marker:
-            seen_sub, in_statement = True, True
+            seen_sub = True
             selected = sub is not None and marker.group(1).casefold() + ")" == sub.casefold()
             if selected and found:
                 return None
             found = found or selected
-        if whole_open:
-            whole.append(line)
-        if in_statement:
-            if selected:
-                chosen.append(line)
-            elif not seen_sub:
-                stem.append(line)
+        whole.append(line)
+        if selected:
+            chosen.append(line)
+        elif not seen_sub:
+            stem.append(line)
     if not active or not cut_found:
         return None
     if pack_key is None:
