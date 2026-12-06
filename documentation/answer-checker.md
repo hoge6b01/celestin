@@ -20,6 +20,10 @@ its repair budget and removes unresolved invalid keys, recording a point to chec
 rejects invalid keys. Keys are parsed into the curriculum cache by chapter and content version.
 The content view reports key status for its badges; the key is not sent as a card field.
 
+If a draft has only key or review-label issues, authoring removes those invalid entries immediately
+and keeps the valid keys without another model repair. Removed keys produce one verification note
+per exercise, including across repeated removals. Stage logs count issue codes without their content.
+
 When reading a `word` key, the parser also accepts single-word forms appearing in that exercise's
 cut statement if they differ from a single-word key alternative only by a course-language plural
 ending, in either direction. It compares with the word checker's case and accent rules. The endings
@@ -47,6 +51,9 @@ is in scope; parcours ignores these fields. For a material exercise it cuts the 
 without the solution or key; interleaved per-part solutions stop only the current part, so the next
 part retains the shared introduction and its own statement. For a supported task it builds the
 statement and key deterministically.
+For subquestions in Markdown tables, the cut statement keeps the introduction and the selected
+part's cell or row, excluding the table header and other parts. A whole-exercise key remains invalid
+when the table contains subquestions.
 An opaque `exercise_id` and a pending presentation are created only for a usable binding. A missing
 key, ambiguous scope, unsupported task or incompatible choice remains unbound; `needs_review` has
 no submit ID. Model-provided `check` metadata and keys are not exposed as answers to the browser.

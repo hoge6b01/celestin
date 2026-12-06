@@ -15,6 +15,7 @@ import asyncio
 import logging
 import re
 import time
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -281,6 +282,7 @@ class AuthoringAgent:
                 "ms": round((time.monotonic() - started) * 1000),
                 "ok": not issues,
                 "issues": len(issues),
+                "issue_codes": extra.get("issue_codes", dict(Counter(issue.code for issue in issues))),
                 **token_counts(result.usage if result else {}),
             },
         )
@@ -472,9 +474,10 @@ class AuthoringAgent:
             usage.add_tokens(result.usage)
             pack = normalise_pack(result.text)
             index, issues = index_pack(pack, template, self._settings.pack_max_chars, alternatives)
+            issue_codes = dict(Counter(issue.code for issue in issues))
             dropped = 0
             labels_dropped = 0
-            if index is None and attempt == self._settings.authoring_max_repairs + 1:
+            if index is None:
                 while issues and all(issue.code.startswith(("pack.key_", "pack.label_")) for issue in issues):
                     label_issues = [issue for issue in issues if issue.code.startswith("pack.label_")]
                     if label_issues:
@@ -490,7 +493,7 @@ class AuthoringAgent:
                         dropped += count
                     index, issues = index_pack(pack, template, self._settings.pack_max_chars, alternatives)
             parsed_keys, _ = pack_keys(pack, language, template.exercises_section)
-            stage_extra = {**extra, "keys": len(parsed_keys), "keys_dropped": dropped,
+            stage_extra = {**extra, "keys": len(parsed_keys), "keys_dropped": dropped, "issue_codes": issue_codes,
                            "keys_needs_review": sum(key.status == "needs_review" for key in parsed_keys.values())}
             if labels_dropped:
                 stage_extra["labels_dropped"] = labels_dropped

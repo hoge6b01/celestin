@@ -287,7 +287,7 @@ def test_invalid_choice_options_are_rejected_and_removed(language, label, option
     assert issues[0].where == "exercice 6.1.1 a)"
     assert issue_text(issues[0], language) and "VeryLongLabel" not in issue_text(issues[0], language)
     cleaned, count = drop_invalid_keys(pack, language, issues, 7, 6)
-    assert count == 1 and f"**{label} a):**" not in cleaned and "6.1.1 a)" in cleaned
+    assert count == 1 and f"**{label} a):**" not in cleaned and "(6.1.1)" in cleaned
 
 
 @pytest.mark.parametrize("language,label", [("fr", "Clé"), ("en", "Key"),
@@ -504,13 +504,93 @@ def test_answer_and_key_stops_do_not_resume_at_solution_markers(language, label,
     ("fr", "Clé", "Réponse"), ("en", "Key", "Answer"),
     ("nl", "Sleutel", "Antwoord"), ("de", "Schlüssel", "Antwort"),
 ])
-def test_table_without_line_markers_never_opens_solution_parts(language, label, answer):
+def test_table_parts_do_not_include_solution_markers(language, label, answer):
     pack = (f"## 6. Exercises\n#### 6.1.1\n| a) 2+3 | b) 3+4 |\n"
             f"**{answer}:**\na) Secret solution A.\nb) Secret solution B.\n"
             f"**{label} a):** number 5\n")
     keys, issues = pack_keys(pack, language, 6)
-    assert not keys and [issue.code for issue in issues] == ["pack.key_unreadable"]
-    assert exercise_statement(pack, "6.1.1 a)", language) is None
+    assert not issues and set(keys) == {"6.1.1 a)"}
+    assert exercise_statement(pack, "6.1.1 a)", language) == "a) 2+3"
+
+
+@pytest.mark.parametrize("rows", [
+    "| Part | Calculation |\n|---|---|\n| a) | $12 : 4$ |\n| b) | $7 \\cdot 6$ |",
+    "| Part | Part |\n|---|---|\n| a) $12 : 4$ | b) $7 \\cdot 6$ |",
+])
+def test_table_parts_are_cut_without_header_siblings_or_solutions(rows):
+    pack = ("## 6. Aufgaben\n#### 6.1.1\n**Berechne.**\n" + rows + "\n"
+            "**Antwort a):** 3\n**Antwort b):** 42\n"
+            "**Schlüssel a):** number 3\n**Schlüssel b):** number 42\n")
+    keys, issues = pack_keys(pack, "de", 6)
+    assert not issues and set(keys) == {"6.1.1 a)", "6.1.1 b)"}
+    assert exercise_statement(pack, "6.1.1 a)", "de") == "Berechne.\na) $12 : 4$"
+    assert exercise_statement(pack, "6.1.1 b)", "de") == "Berechne.\nb) $7 \\cdot 6$"
+    whole = pack + "**Schlüssel:** number 42\n"
+    _, issues = pack_keys(whole, "de", 6)
+    assert any(i.where == "exercice 6.1.1" and i.code == "pack.key_statement" for i in issues)
+
+
+def test_table_cell_leaks_and_duplicate_parts_are_rejected():
+    pack = ("## 6. Aufgaben\n#### 6.1.1\nBerechne.\n| a) 2+3 = 5 | b) 2+4 |\n"
+            "**Antwort:** 5 und 6\n**Schlüssel a):** number 5\n**Schlüssel b):** number 6\n")
+    keys, issues = pack_keys(pack, "de", 6)
+    assert set(keys) == {"6.1.1 b)"}
+    assert [(i.where, i.code) for i in issues] == [("exercice 6.1.1 a)", "pack.key_in_statement")]
+    duplicate = pack.replace("b) 2+4", "a) 2+4")
+    keys, issues = pack_keys(duplicate, "de", 6)
+    assert "6.1.1 a)" not in keys and any(i.code == "pack.key_unreadable" for i in issues)
+
+
+def test_solution_table_cannot_replace_or_extend_question_table():
+    pack = ("## 6. Aufgaben\n#### 6.1.1\nBerechne.\n| a) 2+3 | b) 2+4 |\n"
+            "**Antwort:**\n| a) 5 | b) 6 |\n"
+            "**Schlüssel a):** number 5\n**Schlüssel b):** number 6\n")
+    keys, issues = pack_keys(pack, "de", 6)
+    assert not issues and set(keys) == {"6.1.1 a)", "6.1.1 b)"}
+    assert exercise_statement(pack, "6.1.1 a)", "de") == "Berechne.\na) 2+3"
+    assert exercise_statement(pack, "6.1.1 b)", "de") == "Berechne.\nb) 2+4"
+
+
+@pytest.mark.parametrize("cell", [r"$|x|$", r"\(|x|\)", r"left \| right"])
+def test_ambiguous_table_separators_are_not_bound(cell):
+    pack = (f"## 6. Aufgaben\n#### 6.1.1\nBerechne.\n| a) {cell} | b) 2+4 |\n"
+            "**Schlüssel a):** number 5\n")
+    keys, issues = pack_keys(pack, "de", 6)
+    assert not keys and [i.code for i in issues] == ["pack.key_unreadable"]
+
+
+def test_table_part_binds_as_its_own_card():
+    import json
+    from app.domain.progress import Progress
+    from app.services.tools import registry
+    from tests.fixtures.curricula import ctx_for
+
+    pack = ("## 6. Aufgaben\n#### 6.1.1\nBerechne.\n| Teil | Rechnung |\n|---|---|\n"
+            "| a) | 12 : 4 |\n| b) | 7 · 6 |\n**Antwort a):** 3\n**Antwort b):** 42\n"
+            "**Schlüssel a):** number 3\n**Schlüssel b):** number 42\n")
+    keys, issues = pack_keys(pack, "de", 6)
+    assert not issues
+    ctx = ctx_for()
+    ctx.language, ctx.mode, ctx.chapter_id, ctx.course_id = "de", "parcours", "a" * 32, "b" * 32
+    ctx.progress, ctx.presentation_section, ctx.pack, ctx.keys = Progress(active="exos"), "exos", pack, keys
+    result = registry.execute("display_board", json.dumps({"card": {"kind": "exercise", "title": "T",
+                              "statement": "x", "check": {"exercise": "6.1.1 b)"}}}), ctx)
+    assert result.card.exercise_id and result.card.statement == "Berechne.\nb) 7 · 6"
+    assert ctx.presentations[-1].binding == {"exercise": "6.1.1 b)"}
+
+
+def test_dropped_key_notes_are_grouped_and_not_repeated():
+    pack = ("## 6. Aufgaben\n#### 6.1.1\na) 1+1\nb) 2+2\nc) 3+3\n"
+            "**Schlüssel a):** number unlesbar\n**Schlüssel b):** number unlesbar\n"
+            "**Schlüssel c):** number 6\n## 7. Prüfen\nKeine.\n")
+    _, issues = pack_keys(pack, "de", 6)
+    cleaned, count = drop_invalid_keys(pack, "de", issues, 7, 6)
+    assert count == 2 and cleaned.count("Ungültige Schlüssel entfernt (6.1.1)") == 1
+    assert "**Schlüssel c):** number 6" in cleaned
+    later = cleaned.replace("number 6", "number unlesbar")
+    _, issues = pack_keys(later, "de", 6)
+    cleaned, count = drop_invalid_keys(later, "de", issues, 7, 6)
+    assert count == 1 and cleaned.count("Ungültige Schlüssel entfernt (6.1.1)") == 1
 
 
 @pytest.mark.parametrize("language,label,answer", [
@@ -570,7 +650,7 @@ def test_key_value_in_card_refuses_binding_and_creates_review_note(language, lab
     keys, issues = pack_keys(pack, language, 6)
     assert ref not in keys and [issue.code for issue in issues] == ["pack.key_in_statement"]
     cleaned, count = drop_invalid_keys(pack, language, issues, 7, 6)
-    assert count == 1 and f"**{label}{suffix}:**" not in cleaned and ref in cleaned
+    assert count == 1 and f"**{label}{suffix}:**" not in cleaned and "(6.1.1)" in cleaned
 
 
 @pytest.mark.parametrize("source,statement", [

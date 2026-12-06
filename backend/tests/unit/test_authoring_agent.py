@@ -101,27 +101,56 @@ async def test_pack_repair_sends_the_issues_and_replays_the_answer():
 
 async def test_unrepairable_key_is_removed_without_logging_its_content(caplog):
     broken = PACK.replace("#### 6.1.1\n", "#### 6.1.1\n**Clé:** number secretword\n", 1)
-    a, _ = agent([text(broken), text(broken), data(CURRICULUM)], authoring_max_repairs=1)
+    a, fake = agent([text(broken), data(CURRICULUM)], authoring_max_repairs=1)
     with caplog.at_level("INFO"):
         out = await run(a)
     assert "secretword" not in out.content.pack
-    assert "Une clé non valide a été retirée" in out.content.pack
+    assert "Clés non valides retirées" in out.content.pack
     assert "(6.1.1)" in out.content.pack
     stages = [record for record in caplog.records if record.message == "authoring_stage" and record.stage == "pack"]
-    assert [(s.keys, s.keys_dropped, s.keys_needs_review) for s in stages] == [(0, 0, 0), (0, 1, 0)]
+    assert [(s.keys, s.keys_dropped, s.keys_needs_review) for s in stages] == [(0, 1, 0)]
+    assert len(fake.calls) == 2 and out.usage.attempts_pack == 1
+    assert stages[0].issue_codes == {"pack.key_unreadable": 1}
     assert "secretword" not in caplog.text
     assert all("secretword" not in repr(record.__dict__) for record in caplog.records)
 
 
+async def test_only_key_issues_keep_good_keys_without_pack_repair(caplog):
+    pack = PACK.replace("#### 6.1.1\n", "#### 6.1.1\nCalcule 2+2.\n**Clé:** number 4\n", 1)
+    pack = pack.replace("#### 6.1.2 Lecture\n", "#### 6.1.2 Lecture\nCalcule.\n**Clé:** number secretword\n", 1)
+    a, fake = agent([text(pack), data(CURRICULUM)], authoring_max_repairs=2)
+    with caplog.at_level("INFO"):
+        out = await run(a)
+    assert out.usage.attempts_pack == 1 and len(fake.calls) == 2
+    assert out.content.index.keys == frozenset({"6.1.1"})
+    assert "**Clé:** number 4" in out.content.pack and "secretword" not in out.content.pack
+    stages = [record for record in caplog.records if record.message == "authoring_stage" and record.stage == "pack"]
+    assert len(stages) == 1 and stages[0].keys == 1 and stages[0].keys_dropped == 1
+    assert stages[0].issue_codes == {"pack.key_unreadable": 1}
+    assert all("secretword" not in repr(record.__dict__) for record in caplog.records)
+
+
+async def test_pack_stage_logs_counts_for_each_key_issue_without_content(caplog):
+    pack = PACK.replace("#### 6.1.1\n", "#### 6.1.1\nCalcule.\n**Clé:** number secretword\n", 1)
+    pack = pack.replace("#### 6.1.2 Lecture\n", "#### 6.1.2 Lecture\n[[figure: secret]]\n**Clé:** number 4\n", 1)
+    a, _ = agent([text(pack), data(CURRICULUM)])
+    with caplog.at_level("INFO"):
+        await run(a)
+    stage = next(record for record in caplog.records if record.message == "authoring_stage" and record.stage == "pack")
+    assert stage.issue_codes == {"pack.key_unreadable": 1, "pack.key_figure": 1}
+    assert "secretword" not in repr(stage.__dict__) and "[[figure: secret]]" not in repr(stage.__dict__)
+
+
 async def test_repaired_key_and_disagreement_are_counted_without_content(caplog):
     valid = PACK.replace("#### 6.1.1\n", "#### 6.1.1\nRésous x=2.\n**Clé:** number 3 | solve x=2\n", 1)
-    broken = valid.replace("number 3", "number trois")
+    broken = valid.replace("number 3", "number trois").replace("## 5. Vocabulaire", "## 5. Lexique")
     a, _ = agent([text(broken), text(valid), data(CURRICULUM)], authoring_max_repairs=1)
     with caplog.at_level("INFO"):
         out = await run(a)
     assert out.content.index.keys == frozenset({"6.1.1"})
     stages = [record for record in caplog.records if record.message == "authoring_stage" and record.stage == "pack"]
     assert [(s.keys, s.keys_dropped, s.keys_needs_review) for s in stages] == [(0, 0, 0), (1, 0, 1)]
+    assert stages[0].issue_codes["pack.key_unreadable"] == 1
     assert "number 3" not in caplog.text
     assert all("number 3" not in repr(record.__dict__) for record in caplog.records)
 
@@ -330,9 +359,10 @@ def test_exactly_one_source():
 async def test_unrepairable_review_label_is_removed_without_review_note_or_log(caplog):
     secret = "s" * 61
     broken = PACK.replace("#### 6.1.1\n", f"#### 6.1.1\n**Rappel:** {secret}\n", 1)
-    a, _ = agent([text(broken), text(broken), data(CURRICULUM)], authoring_max_repairs=1)
+    a, fake = agent([text(broken), data(CURRICULUM)], authoring_max_repairs=1)
     with caplog.at_level("INFO"):
         out = await run(a)
     assert secret not in out.content.pack and "**Rappel:**" not in out.content.pack
-    assert "Une clé non valide a été retirée" not in out.content.pack
+    assert out.usage.attempts_pack == 1 and len(fake.calls) == 2
+    assert "Clés non valides retirées" not in out.content.pack
     assert all(secret not in repr(record.__dict__) for record in caplog.records)

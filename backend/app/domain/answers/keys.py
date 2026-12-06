@@ -37,6 +37,7 @@ _FENCE = re.compile(r"^\s*(```|~~~)")
 _FIGURE = re.compile(r"(?:\[\[?(?:figure|figuur|abbildung|diagram|afbeelding|image|illustration)(?:[:\s\]])|!\[|\b(?:figure required|abbildung erforderlich)\b)", re.I)
 _SUB = re.compile(r"^\s*(?:[-*]\s*)?(?:\*\*)?([a-z])\)(?:\*\*)?\s*(.*)$", re.I)
 _TABLE_SUB = re.compile(r"\|\s*(?:\*\*)?[a-z]\)(?:\*\*)?", re.I)
+_TABLE_CELL_SUB = re.compile(r"^\s*(?:\*\*)?([a-z])\)(?:\*\*)?\s*(.*)$", re.I)
 _ISSUE_FR = {
     "pack.label_outside": "la marque doit se trouver sous un exercice de la section des exercices",
     "pack.label_position": "la marque doit précéder les lignes de clés",
@@ -53,10 +54,10 @@ _ISSUE_FR = {
     "pack.key_class": "l'expression de la clé n'appartient pas à la classe vérifiable",
     "pack.key_figure": "la clé ne peut pas vérifier une tâche qui dépend d'une figure ou d'une mesure",
 }
-DROPPED_KEY = by_language(fr="Une clé non valide a été retirée ({ref}) et doit être vérifiée.",
-                          en="An invalid key was removed ({ref}) and needs review.",
-                          nl="Een ongeldige sleutel is verwijderd ({ref}) en moet worden nagekeken.",
-                          de="Ein ungültiger Schlüssel wurde entfernt ({ref}) und muss geprüft werden.")
+DROPPED_KEY = by_language(fr="Clés non valides retirées ({ref}) ; vérification nécessaire.",
+                          en="Invalid keys removed ({ref}); review is needed.",
+                          nl="Ongeldige sleutels verwijderd ({ref}); controle is nodig.",
+                          de="Ungültige Schlüssel entfernt ({ref}); Prüfung erforderlich.")
 _EMPTY_VERIFY = by_language(fr=("Aucun.", "Aucune."), en=("None.",), nl=("Geen.",), de=("Keine.",))
 
 
@@ -69,12 +70,63 @@ def _stop_line(language: CourseLanguage) -> re.Pattern[str]:
     )
 
 
+def _ambiguous_table_pipe(line: str) -> bool:
+    in_math: str | None = None
+    for index, char in enumerate(line):
+        escaped = index > 0 and line[index - 1] == "\\"
+        if char == "$" and not escaped:
+            if in_math is None:
+                in_math = "$"
+            elif in_math == "$":
+                in_math = None
+        elif escaped and char in "([" and in_math is None:
+            in_math = ")" if char == "(" else "]"
+        elif escaped and char == in_math:
+            in_math = None
+        if char == "|" and (escaped or in_math):
+            return True
+    return in_math is not None
+
+
+def _table_parts(markdown: str) -> dict[int, list[tuple[str, str]]]:
+    """Index marked table rows and their headers; never mix sibling cell contents."""
+    lines = markdown.splitlines()
+    result: dict[int, list[tuple[str, str]]] = {}
+    index = 0
+    while index < len(lines):
+        if not lines[index].lstrip().startswith("|"):
+            index += 1
+            continue
+        end = index
+        while end < len(lines) and lines[end].lstrip().startswith("|"):
+            end += 1
+        if any(_ambiguous_table_pipe(line) for line in lines[index:end]):
+            index = end
+            continue
+        rows: dict[int, list[tuple[str, str]]] = {}
+        for pos in range(index, end):
+            cells = lines[pos].strip().strip("|").split("|")
+            row: list[tuple[str, list[str]]] = []
+            for cell in cells:
+                marker = _TABLE_CELL_SUB.match(cell)
+                if marker:
+                    row.append((marker.group(1), [marker.group(2).strip()]))
+                elif row:
+                    row[-1][1].append(cell.strip())
+            rows[pos] = [(letter, " ".join(value for value in values if value)) for letter, values in row]
+        if any(rows.values()):
+            result.update(rows)
+        index = end
+    return result
+
+
 class _StatementLines:
     """Keep solutions out while allowing sequential, interleaved exercise parts."""
 
-    def __init__(self, language: CourseLanguage, solution_headings: set[int]):
+    def __init__(self, language: CourseLanguage, solution_headings: set[int], tables: dict[int, list[tuple[str, str]]]):
         self.stop = _stop_line(language)
         self.solution_headings = solution_headings
+        self.tables = tables
         self.in_statement = True
         self.seen: set[str] = set()
         self.last: str | None = None
@@ -84,14 +136,18 @@ class _StatementLines:
             self.in_statement = False
             return False
         marker = _SUB.match(line)
+        letters = [letter.casefold() for letter, _ in self.tables.get(index, [])]
         if marker:
-            letter = marker.group(1).casefold()
+            letters = [marker.group(1).casefold()]
+        if letters:
             if not self.in_statement:
-                if letter in self.seen or self.last is None or ord(letter) != ord(self.last) + 1:
+                if (self.last is None or any(letter in self.seen for letter in letters)
+                        or ord(letters[0]) != ord(self.last) + 1
+                        or any(ord(b) != ord(a) + 1 for a, b in zip(letters, letters[1:]))):
                     return False
                 self.in_statement = True
-            self.seen.add(letter)
-            self.last = letter
+            self.seen.update(letters)
+            self.last = letters[-1]
         return self.in_statement
 
     def is_stop(self, line: str, index: int) -> bool:
@@ -413,12 +469,12 @@ def _solution_heading_indexes(markdown: str, language: CourseLanguage) -> set[in
 
 
 def _subref_exists(markdown: str, heading: str, suffix: str, language: CourseLanguage,
-                   solution_headings: set[int]) -> bool:
+                   solution_headings: set[int], tables: dict[int, list[tuple[str, str]]]) -> bool:
     target = suffix.split()
     active, fenced, selected = False, False, False
     found = False
     named = len(target) == 1
-    statement = _StatementLines(language, solution_headings)
+    statement = _StatementLines(language, solution_headings, tables)
     for index, line in enumerate(markdown.splitlines()):
         if _FENCE.match(line):
             fenced = not fenced
@@ -438,6 +494,16 @@ def _subref_exists(markdown: str, heading: str, suffix: str, language: CourseLan
         if not statement.includes(line, index):
             selected = False
             continue
+        if index in tables:
+            selected = False
+            for letter, contents in tables[index]:
+                if letter.casefold() + ")" == target[0].casefold():
+                    if found:
+                        return False
+                    found = True
+                    if len(target) == 2 and re.search(rf"(?<!\w){re.escape(target[1])}(?!\w)", contents, re.I):
+                        named = True
+            continue
         marker = _SUB.match(line)
         if marker:
             selected = marker.group(1).casefold() + ")" == target[0].casefold()
@@ -449,10 +515,11 @@ def _subref_exists(markdown: str, heading: str, suffix: str, language: CourseLan
     return found and named
 
 
-def _figure_refs(markdown: str, language: CourseLanguage, solution_headings: set[int]) -> set[str]:
+def _figure_refs(markdown: str, language: CourseLanguage, solution_headings: set[int],
+                 tables: dict[int, list[tuple[str, str]]]) -> set[str]:
     refs: set[str] = set()
     current, fenced = None, False
-    statement = _StatementLines(language, solution_headings)
+    statement = _StatementLines(language, solution_headings, tables)
     for index, line in enumerate(markdown.splitlines()):
         if _FENCE.match(line):
             fenced = not fenced
@@ -460,7 +527,7 @@ def _figure_refs(markdown: str, language: CourseLanguage, solution_headings: set
         if fenced:
             continue
         if match := _HEADING.match(line):
-            current, statement = match.group(1), _StatementLines(language, solution_headings)
+            current, statement = match.group(1), _StatementLines(language, solution_headings, tables)
             continue
         if re.match(r"^#{1,4}\s", line):
             current = None
@@ -482,7 +549,8 @@ def parse_pack(markdown: str, language: CourseLanguage, exercises_section: int |
     key_seen = False
     seen: set[str] = set()
     solution_headings = _solution_heading_indexes(markdown, language)
-    figure_refs = _figure_refs(markdown, language, solution_headings)
+    tables = _table_parts(markdown)
+    figure_refs = _figure_refs(markdown, language, solution_headings, tables)
     label = _key_line(language)
     review = _review_line(language)
     for line in markdown.splitlines():
@@ -534,7 +602,7 @@ def parse_pack(markdown: str, language: CourseLanguage, exercises_section: int |
         if not valid_suffix:
             issues.append(_issue(heading, "pack.key_unreadable"))
             continue
-        if suffix and not _subref_exists(markdown, heading, suffix, language, solution_headings):
+        if suffix and not _subref_exists(markdown, heading, suffix, language, solution_headings, tables):
             issues.append(_issue(ref, "pack.key_unreadable"))
             continue
         if heading in figure_refs:
@@ -549,7 +617,7 @@ def parse_pack(markdown: str, language: CourseLanguage, exercises_section: int |
             key, kind, rule = _read_key(source, language)
             task = _read_task(task_text, language) if task_text is not None else None
             statement = exercise_statement(markdown, ref, language, pack_key=PackKey(key),
-                                           _solution_headings=solution_headings, _validate_choice=False)
+                                           _solution_headings=solution_headings, _validate_choice=False, _tables=tables)
             if isinstance(key, ChoiceKey):
                 sub = suffix.split()[0] if suffix else None
                 if statement is not None and not choice_options_present(statement, key, sub=sub):
@@ -605,7 +673,8 @@ def _plain_emphasis(text: str) -> str:
 def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
                        *, pack_key: PackKey | None = None,
                        _solution_headings: set[int] | None = None,
-                       _validate_choice: bool = True) -> str | None:
+                       _validate_choice: bool = True,
+                       _tables: dict[int, list[tuple[str, str]]] | None = None) -> str | None:
     parts = ref.split(maxsplit=1)
     ident = parts[0]
     sub = parts[1].split()[0] if len(parts) > 1 else None
@@ -617,7 +686,9 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
     whole: list[str] = []
     if _solution_headings is None:
         _solution_headings = _solution_heading_indexes(markdown, language)
-    statement_lines = _StatementLines(language, _solution_headings)
+    if _tables is None:
+        _tables = _table_parts(markdown)
+    statement_lines = _StatementLines(language, _solution_headings, _tables)
     for index, line in enumerate(markdown.splitlines()):
         if _FENCE.match(line):
             fenced = not fenced
@@ -640,6 +711,17 @@ def exercise_statement(markdown: str, ref: str, language: CourseLanguage,
             cut_found, whole_open = True, False
         if not statement_lines.includes(line, index):
             selected = False
+            continue
+        if index in _tables:
+            selected = False
+            if _tables[index]:
+                seen_sub, table_parts = True, True
+            for letter, contents in _tables[index]:
+                if sub is not None and letter.casefold() + ")" == sub.casefold():
+                    if found or not contents:
+                        return None
+                    found = True
+                    chosen.append(f"{letter}) {contents}")
             continue
         marker = _SUB.match(line)
         if _TABLE_SUB.search(line):
@@ -719,8 +801,12 @@ def drop_invalid_keys(markdown: str, language: CourseLanguage, issues: list, las
     existing = [line for line in existing if line.strip() not in _EMPTY_VERIFY[language]]
     numbers = [int(match.group(1)) for line in existing if (match := re.match(r"^(\d+)\.\s", line))]
     start = max(numbers, default=0) + 1
-    notes = [f"{start + i}. " + DROPPED_KEY[language].format(ref=issue.where.removeprefix("exercice "))
-             for i, issue in enumerate(issues)]
+    groups = {ref.split()[0] for ref in refs}
+    if outside:
+        groups.add("document")
+    messages = [DROPPED_KEY[language].format(ref=ref) for ref in sorted(groups)]
+    messages = [message for message in messages if not any(message in line for line in existing)]
+    notes = [f"{start + i}. {message}" for i, message in enumerate(messages)]
     lines[section + 1:end] = existing + ([""] if existing and existing[-1].strip() else []) + notes + [""]
     return "\n".join(lines).rstrip() + ("\n" if markdown.endswith("\n") else ""), removed
 
